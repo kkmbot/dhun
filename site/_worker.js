@@ -6,6 +6,29 @@ const SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D", VIDEOS = "EgWKAQIQAWoKEAkQChAF
 const INV_FIXED = ["https://yt.chocolatemoo53.com","https://invidious.materialio.us","https://inv.nadeko.net","https://invidious.nerdvpn.de","https://yewtu.be","https://invidious.tiekoetter.com","https://invidious.f5.si","https://invidious.ducks.party","https://inv.perditum.com","https://iv.melmac.space","https://invidious.privacyredirect.com","https://invidious.reallyaweso.me"];
 const PIPED = ["https://pipedapi.ducks.party","https://api.piped.private.coffee","https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de","https://pipedapi.reallyaweso.me","https://pipedapi.leptons.xyz","https://pipedapi.drgns.space","https://pipedapi.nosebs.ru"];
 const J = (o, s = 200, maxAge = 0) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": maxAge ? `public, max-age=${maxAge}` : "no-store", "access-control-allow-origin": "*" } });
+
+// Lyrics translate ("apni language me"): free keyless Google endpoints, tried in order. GET ?q=<text>&tl=<lang> -> { text, sl } | { error: 1 }
+const TL_LANGS = { hi: 1, en: 1, ur: 1, ta: 1, te: 1, kn: 1, ml: 1, bn: 1, mr: 1, gu: 1, pa: 1, or: 1, as: 1 };
+async function translateText(tx, tl) {
+  const enc = encodeURIComponent(tx);
+  const tries = [
+    "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=" + tl + "&q=" + enc,
+    "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" + tl + "&dt=t&q=" + enc,
+  ];
+  for (const u2 of tries) {
+    try {
+      const r = await tfetch(u2, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", accept: "*/*" } }, 8000);
+      if (!r.ok) continue;
+      const j = await r.json();
+      let out = "", sl = "auto";
+      if (Array.isArray(j) && Array.isArray(j[0]) && Array.isArray(j[0][0])) { out = j[0].map(f => (f && f[0]) || "").join(""); sl = typeof j[2] === "string" ? j[2] : sl; }
+      else if (Array.isArray(j) && Array.isArray(j[0]) && typeof j[0][0] === "string") { out = j[0][0]; sl = typeof j[0][1] === "string" ? j[0][1] : sl; }
+      else if (Array.isArray(j) && typeof j[0] === "string") out = j.join("");
+      if (out) return { text: out, tl, sl };
+    } catch (e) {}
+  }
+  return { error: 1 };
+}
 const tfetch = (url, opt = {}, ms = 6000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, { ...opt, signal: c.signal }).finally(() => clearTimeout(t)); };
 const txt = r => (r?.runs || []).map(x => x.text).join("") || r?.simpleText || "";
 const big = u => u ? u.replace(/=w\d+-h\d+.*$/, "=w544-h544-l90-rj").replace(/\/(default|mqdefault|sddefault)\.jpg/, "/hqdefault.jpg") : u;
@@ -1661,6 +1684,7 @@ export default {
       if (p === "/api/chart") { try { return J(await svChart(u.searchParams.get("l") || ""), 200, 1800); } catch (e) { return J({ items: [], error: "not found" }); } }
       if (p === "/api/mood") { try { return J(await svMood(u.searchParams.get("m") || ""), 200, 3600); } catch (e) { return J({ items: [], error: "not found" }); } }
       if (p === "/api/lyrics") { const sp = u.searchParams; try { const o = await getLyrics({ id, title: sp.get("title"), artist: sp.get("artist"), dur: sp.get("dur") }, ctx); return J(o, 200, o.plain || o.synced ? 86400 : 600); } catch (e) { return J({ synced: "", plain: "", source: "", error: 1 }); } }
+      if (p === "/api/translate") { const sp = u.searchParams; const tx = (sp.get("q") || "").slice(0, 6000); const tl = TL_LANGS[sp.get("tl") || ""] ? sp.get("tl") : "hi"; if (!tx.trim()) return J({ error: 1 }, 400); try { const r = await translateText(tx, tl); return J(r, r.error ? 502 : 200, r.error ? 0 : 86400); } catch (e) { return J({ error: 1 }, 502); } }
       if (p === "/api/search") {
         if (!q) return J({ items: [] });
         const kind = u.searchParams.get("kind") || "songs";

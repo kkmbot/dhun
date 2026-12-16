@@ -1923,7 +1923,8 @@ function lyrRender() {
   if (!t) { p.innerHTML = `<div class="lyrNone">Pehle koi gaana chalao</div>`; return; }
   if (c.loading) p.innerHTML = head + `<div class="lyrNone lyrLoad"><div class="spin"></div>Lyrics la raha hoon…</div>`;
   else if (c.synced) p.innerHTML = head + `<div class="lyrBody synced">${c.synced.map((l, i) => `<p data-li="${i}"${l.x ? "" : ' class="gap"'}>${l.x ? esc(l.x) : "♪"}</p>`).join("")}</div>`;
-  else if (c.plain) p.innerHTML = head + `<div class="lyrBody plain">${esc(c.plain).replace(/\n/g, "<br>")}</div>`;
+  else if (c.plain) { const L = String(c.plain).split(/\r?\n/), TR = ltrLines();
+    p.innerHTML = head + `<div class="lyrBody plain">${L.map((ln, i) => `<span class="lyl">${esc(ln)}</span>${TR && TR.length === L.length && TR[i] ? `<small class="ltr">${esc(TR[i])}</small>` : ""}`).join("")}</div>`; }
   else p.innerHTML = head + `<div class="lyrNone">Lyrics nahi mile 😕${c.err ? `<br><button class="lyrRetry" data-lyr="retry">Dobara try karo</button>` : ""}</div>`;
   lyrCur = -1; lyrTick(true);
 }
@@ -2589,14 +2590,14 @@ lyrRender = function () {
   const p = $("#lyrPanel"); if (!p) return;
   const c = lyrCache.get(lyrFor) || {};
   lyr2.items = null; lyr2.cur = -2; lyr2.curEl = null;
-  if (!queue[qi] || c.loading || !c.synced) { lyrRenderV22(); p.classList.toggle("lyrPlainMode", !!c.plain && !c.synced); return; }
+  if (!queue[qi] || c.loading || !c.synced) { lyrRenderV22(); p.classList.toggle("lyrPlainMode", !!c.plain && !c.synced); ltrKick(); return; }
   p.classList.remove("lyrPlainMode");
   const items = lyrBuild(c.synced); lyr2.items = items; lyr2.id = lyrFor;
   p.innerHTML = `<div class="lyrBody synced am"><div class="lyrPad"></div>${items.map((it, k) => it.dots
     ? `<p class="ldots fut" data-li="${it.li}" data-k="${k}" style="--i:${Math.min(k, 14)}"><i></i><i></i><i></i></p>`
-    : `<p class="lline fut" data-li="${it.li}" data-k="${k}" style="--i:${Math.min(k, 14)}"><span>${esc(it.x)}</span></p>`).join("")}<div class="lyrPad end"></div></div>`;
+    : `<p class="lline fut" data-li="${it.li}" data-k="${k}" style="--i:${Math.min(k, 14)}"><span>${esc(it.x)}</span>${ltrLine(it.li)}</p>`).join("")}<div class="lyrPad end"></div></div>`;
   lyr2.y = p.scrollTop; lyr2.v = 0; lyr2.target = null;
-  lyrKick(true);
+  lyrKick(true); ltrKick();
 };
 lyrTick = function (force) { lyrKick(force); };
 function lyrActive(tm) { const it = lyr2.items; let k = -1; for (let j = 0; j < it.length; j++) { if (it[j].t <= tm) k = j; else break; } return k; }
@@ -2644,13 +2645,81 @@ new MutationObserver(() => { if (np.classList.contains("open")) lyrKick(true); }
 (() => {
   const aw = $("#npArtWrap"); if (!aw) return; let lp = null;
   const clear = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
-  aw.addEventListener("touchstart", e => { const l = e.target.closest && e.target.closest("#lyrPanel p.lline"); if (!l) return; const p = e.touches[0]; clear(); lp = { x: p.clientX, y: p.clientY, t: setTimeout(() => { lp = null; const txt = l.textContent.trim(); if (txt && queue[qi]) { lyrLongPressed = Date.now(); shareCard(queue[qi], txt); } }, 550) }; }, { passive: true, capture: true });
+  aw.addEventListener("touchstart", e => { const l = e.target.closest && e.target.closest("#lyrPanel p.lline"); if (!l) return; const p = e.touches[0]; clear(); lp = { x: p.clientX, y: p.clientY, t: setTimeout(() => { lp = null; const sp = l.querySelector("span"); const txt = (sp || l).textContent.trim(); if (txt && queue[qi]) { lyrLongPressed = Date.now(); shareCard(queue[qi], txt); } }, 550) }; }, { passive: true, capture: true });
   aw.addEventListener("touchmove", e => { if (!lp) return; const p = e.touches[0]; if (Math.abs(p.clientX - lp.x) + Math.abs(p.clientY - lp.y) > 10) clear(); }, { passive: true, capture: true });
   aw.addEventListener("touchend", clear, { passive: true, capture: true });
   aw.addEventListener("contextmenu", e => { const l = e.target.closest && e.target.closest("#lyrPanel p.lline"); if (l) e.preventDefault(); });
   aw.addEventListener("click", e => { if (Date.now() - lyrLongPressed < 900) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();
 var lyrLongPressed = 0;
+
+// ---------- 2b) Lyrics translate: dusri bhasha ke bol apni bhasha me (worker /api/translate — keyless Google proxy). np bar icon: tap = on/off, long-press = language sheet ----------
+const TR_ICON = '<svg viewBox="0 0 24 24"><path d="M12.87 15.07l-2.54-2.51.03-.03A17.52 17.52 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.35 3.12 5.02l-4.11 4.12L4 18.35 7.75 14.6l2.34 2.33 2.78-7.86zM12.5 9.5L8 21.5h2l1.12-3h4.76L17 21.5h2L14.5 9.5h-2z"/></svg>';
+const TR_LANGS = [["hi","हिंदी"],["en","English"],["ur","اردو"],["ta","தமிழ்"],["te","తెలుగు"],["kn","ಕನ್ನಡ"],["ml","മലയാളം"],["bn","বাংলা"],["mr","मराठी"],["gu","ગુજરાતી"],["pa","ਪੰਜਾਬੀ"],["or","ଓଡ଼ିଆ"],["as","অসমীয়া"]];
+let ltrOn = false, ltrLang = "hi", ltrBusy = false, ltrFor = "", ltrSheetAt = 0;
+const ltrMem = new Map(); // "songKey|lang" -> lines[] ("" = no translation for that line)
+try { ltrOn = !!store.get("ltrOn", 0); const sv = store.get("ltrLang", "hi"); if (TR_LANGS.some(L => L[0] === sv)) ltrLang = sv; } catch (e) {}
+function ltrSongKey(t) { return t ? (t.id || (t.title + "|" + (t.artist || ""))) : ""; }
+function ltrSource(t) { const c = lyrCache.get(t.id) || {}; if (c.synced) return c.synced.map(l => String(l.x || "").trim()); if (c.plain) return String(c.plain).split(/\r?\n/).map(s => s.trim()); return null; }
+function ltrLines() { if (!ltrOn) return null; const t = queue[qi]; return t ? (ltrMem.get(ltrSongKey(t) + "|" + ltrLang) || null) : null; }
+function ltrLine(li) { const T = ltrLines(); return T && T[li] ? `<small class="ltr">${esc(T[li])}</small>` : ""; }
+function ltrSave(key, lines) { ltrMem.set(key, lines); try { store.set("ltr:" + key, { at: Date.now(), lines });
+  const ks = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf("m_ltr:") === 0) ks.push(k); }
+  if (ks.length > 40) { ks.sort((a, b) => { try { return ((store.get(b.slice(2), {}) || {}).at || 0) - ((store.get(a.slice(2), {}) || {}).at || 0); } catch (e) { return 0; } }); for (const k of ks.slice(40)) localStorage.removeItem(k); } } catch (e) {} }
+async function ltrTranslate(src, tl) {
+  const out = new Array(src.length).fill("");
+  const idx = []; for (let i = 0; i < src.length; i++) if (src[i] && !/^[♪♫\s.…·-]*$/.test(src[i])) idx.push(i);
+  const groups = []; let cur = [], len = 0; // chunk lines so every request URL stays small
+  for (const i of idx) { const L = encodeURIComponent(src[i]).length + 1; if (cur.length && len + L > 1300) { groups.push(cur); cur = []; len = 0; } cur.push(i); len += L; }
+  if (cur.length) groups.push(cur);
+  const one = txt => api("/api/translate?q=" + encodeURIComponent(txt) + "&tl=" + encodeURIComponent(tl)).catch(() => null);
+  await Promise.all(groups.map(async g => {
+    let d = await one(g.map(i => src[i]).join("\n"));
+    let tr = d && d.text ? String(d.text).split(/\r?\n/).map(s => s.trim()) : null;
+    if (!tr || tr.length !== g.length) { const per = await Promise.all(g.map(i => one(src[i]))); tr = per.map(x => (x && x.text ? String(x.text).trim() : "")); }
+    for (let j = 0; j < g.length; j++) if (tr[j]) out[g[j]] = tr[j];
+  }));
+  return out;
+}
+function ltrKick() { // ensure a translation exists for the current song; re-renders the lyrics when it arrives
+  const t = queue[qi]; if (!t || !lyrOpenNow || !ltrOn) return;
+  const src = ltrSource(t); if (!src || !src.some(x => x)) return;
+  const key = ltrSongKey(t) + "|" + ltrLang;
+  if (ltrMem.has(key) || ltrFor === key) return;
+  let saved = null; try { saved = store.get("ltr:" + key, null); } catch (e) {}
+  if (saved && Array.isArray(saved.lines)) { ltrMem.set(key, saved.lines); lyrRender(); return; }
+  ltrFor = key; ltrBusy = true; ltrChipSync();
+  ltrTranslate(src, ltrLang).then(lines => { if (queue[qi] === t) { ltrSave(key, lines); if (lyrFor === t.id && lyrOpenNow) lyrRender(); } })
+    .catch(() => {}).then(() => { ltrBusy = false; if (ltrFor === key) ltrFor = ""; ltrChipSync(); });
+}
+function ltrChipSync() { const b = $("#npLtr"); if (!b) return; b.classList.toggle("on", ltrOn); b.classList.toggle("busy", !!ltrBusy); const L = TR_LANGS.find(x => x[0] === ltrLang); b.querySelector("i").textContent = ltrOn && L ? L[1] : ""; }
+function ltrSheet() {
+  ltrSheetAt = Date.now();
+  const old = $("#ltrSheet"); if (old) { old.remove(); const s2 = $("#ltrShim"); if (s2) s2.remove(); return; }
+  const sh = document.createElement("div"); sh.id = "ltrShim";
+  const el = document.createElement("div"); el.id = "ltrSheet"; el.setAttribute("data-notr", "");
+  el.innerHTML = `<div class="ltrHead">Lyrics kis language me dikhau?</div><div class="ltrGrid">${TR_LANGS.map(L => `<button type="button" data-ltl="${L[0]}"${L[0] === ltrLang ? ' class="on"' : ""}>${esc(L[1])}</button>`).join("")}</div><button type="button" class="ltrOff" data-ltl="off">Anuvad band karo</button>`;
+  sh.addEventListener("click", () => { el.remove(); sh.remove(); });
+  el.addEventListener("click", e => { const t = e.target.closest("[data-ltl]"); if (!t) return; e.stopPropagation(); const v = t.dataset.ltl;
+    if (v === "off") { ltrOn = false; try { store.set("ltrOn", 0); } catch (err) {} }
+    else { ltrOn = true; if (v !== ltrLang) ltrLang = v; try { store.set("ltrOn", 1); store.set("ltrLang", v); } catch (err) {} }
+    ltrChipSync(); el.remove(); sh.remove(); lyrRender();
+  });
+  document.body.appendChild(sh); document.body.appendChild(el);
+}
+{ const nb = document.querySelector("#np .npBottom"); // icon only visible while lyrics are open (#np.lopen)
+  if (nb && !$("#npLtr")) {
+    const b = document.createElement("button"); b.id = "npLtr"; b.className = "icon small"; b.setAttribute("aria-label", "Lyrics translate"); b.innerHTML = TR_ICON + "<i></i>";
+    const sb = $("#npSleep"); if (sb) nb.insertBefore(b, sb); else nb.appendChild(b);
+    b.addEventListener("click", e => { e.stopPropagation(); if (Date.now() - ltrSheetAt < 900) return; ltrOn = !ltrOn; try { store.set("ltrOn", ltrOn ? 1 : 0); } catch (err) {} ltrChipSync(); lyrRender(); });
+    let lt = null;
+    b.addEventListener("touchstart", e => { e.stopPropagation(); lt = setTimeout(() => { lt = null; ltrSheet(); }, 550); }, { passive: true });
+    b.addEventListener("touchend", () => clearTimeout(lt), { passive: true });
+    b.addEventListener("touchmove", () => clearTimeout(lt), { passive: true });
+    b.addEventListener("contextmenu", e => { e.preventDefault(); ltrSheet(); });
+  }
+  ltrChipSync();
+}
 
 // ---------- 3) AutoMix 2: DJ-style transitions ----------
 // Per song (from the cheap 48 kbps copy, decoded at 8 kHz): where the sound really starts / ends, how long the fade-out tail is,

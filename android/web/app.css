@@ -1229,3 +1229,23 @@ html,body,button,a,input,select,label,[role=button]{touch-action:manipulation}
 #np .icon,#np #npQ,#np #npPlay,#np .npMeta .icon,#mini,#mini .icon{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 #mini{background:rgba(44,44,52,.94)!important}
 #np #npPlay,#np .icon.big,#np .icon.huge,#np .npMeta .icon,#np #npQ{transition:transform .08s,background .08s!important}
+
+/* ===== Lyrics translate (Android 1.0.20 / web v38): np-bar icon — tap on/off, long-press = language sheet; worker /api/translate ===== */
+#npLtr{display:none;position:relative}
+#np.lopen #npLtr{display:flex}
+#np.lsIn #npLtr,#np:not(.open) #npLtr{display:none!important}
+#npLtr.on{color:var(--acc)}
+#npLtr.busy{animation:ltrPulse 1.2s ease-in-out infinite}
+@keyframes ltrPulse{50%{opacity:.35}}
+#npLtr i{position:absolute;left:0;right:0;bottom:2px;font-style:normal;font-size:9px;font-weight:800;line-height:1;text-align:center;color:var(--acc);overflow:hidden;white-space:nowrap;pointer-events:none}
+.lyrBody .ltr{display:block;font-size:15px;font-weight:600;line-height:1.4;letter-spacing:0;color:rgba(255,255,255,.62);margin-top:3px}
+.lyrBody.synced p.cur .ltr,.lyrBody.am p.cur .ltr{color:rgba(255,255,255,.9)}
+.lyrBody.plain .lyl{display:block}
+#np.lsIn .lyrBody .ltr{display:none!important}
+#ltrShim{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.45)}
+#ltrSheet{position:fixed;left:12px;right:12px;bottom:calc(18px + var(--sb,0px));z-index:60;background:#1c1c1e;border-radius:18px;border:1px solid rgba(255,255,255,.09);padding:14px 12px 8px;box-shadow:0 18px 50px rgba(0,0,0,.6);animation:up .24s ease}
+.ltrHead{font-size:13.5px;font-weight:700;color:var(--sub);padding:0 6px 10px}
+.ltrGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.ltrGrid button{padding:12px 4px;border-radius:11px;border:0;background:var(--card2);color:#fff;font-family:inherit;font-size:14px;font-weight:700;touch-action:manipulation}
+.ltrGrid button.on{background:var(--acc)}
+.ltrOff{width:100%;margin-top:8px;padding:13px;border:0;background:none;color:var(--sub);font-family:inherit;font-size:14px;font-weight:600;touch-action:manipulation}
