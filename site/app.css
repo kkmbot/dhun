@@ -5,7 +5,7 @@
 html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Comic Sans MS","Comic Neue","DhunComic",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;overscroll-behavior:none}
 body{overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
-input{font:inherit}
+input{font:inherit;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .hidden{display:none!important}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
 #view{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--st) + 12px) 0 calc(150px + var(--sb))}
@@ -18,7 +18,7 @@ h2 a{font-size:16px;font-weight:400;color:var(--acc)}
 .sub{color:var(--sub);font-size:14px}
 .empty{color:var(--sub);text-align:center;padding:40px 30px;line-height:1.5}
 /* tabs */
-#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(22,22,24,.86);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-top:.5px solid var(--line);padding-bottom:var(--sb);z-index:20}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:rgba(22,22,24,.86);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border-top:.5px solid var(--line);padding-bottom:var(--sb);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px);z-index:20}
 #tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0 5px;color:#7c7c80;font-size:10.5px}
 #tabs svg{width:26px;height:26px;fill:currentColor}
 #tabs button.on{color:var(--acc)}
@@ -36,7 +36,7 @@ h2 a{font-size:16px;font-weight:400;color:var(--acc)}
 .searchBar{position:sticky;top:calc(-12px - var(--st));padding:calc(var(--st) + 6px) 16px 10px;margin-top:calc(-12px - var(--st));background:rgba(0,0,0,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);z-index:5;display:flex;gap:10px;align-items:center}
 .searchBox{flex:1;display:flex;align-items:center;background:var(--card);border-radius:10px;padding:0 10px;height:38px}
 .searchBox svg{width:18px;height:18px;fill:var(--sub);flex:none}
-.searchBox input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:17px;padding:0 8px;min-width:0;-webkit-user-select:text;user-select:text}
+.searchBox input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:17px;padding:0 8px;min-width:0;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
 .searchBox input::placeholder{color:var(--sub)}
 .seg{display:flex;background:var(--card);border-radius:9px;padding:2px;margin:6px 16px 4px}
 .seg button{flex:1;padding:6px;border-radius:7px;font-size:13px;font-weight:600;color:#ddd}

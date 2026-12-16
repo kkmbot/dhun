@@ -145,7 +145,7 @@ function renderSearch() {
   }
   const had = document.activeElement && document.activeElement.id === "q";
   const caret = had ? document.activeElement.selectionStart : null;
-  view.innerHTML = `<div class="searchBar"><div class="searchBox">${ICON.search}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Songs, artists, lyrics" value="${esc(s.typing ? s.typed : s.q)}"></div></div><div id="sbody">${body}</div>`;
+  view.innerHTML = `<div class="searchBar"><div class="searchBox">${ICON.search}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Songs, artists, lyrics" value="${esc(s.typing ? s.typed : s.q)}"></div></div><div id="sbody">${body}</div>`;
   const q = $("#q");
   if (had) { q.focus(); try { q.setSelectionRange(caret, caret); } catch (e) {} }
   q.oninput = () => {
@@ -3251,7 +3251,7 @@ function podContHTML() {
 }
 function podHomeHTML(backLabel) {
   let h = `<button class="back" data-pod="back">${ICON.chev}${esc(backLabel)}</button><h1 class="podH1">${POD_ICON}${esc(POD_S.title)}</h1>
-  <div class="podSearch">${ICON.search}<input id="podQ" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${esc(POD_S.search)}" value="${esc(podSt.q)}">${podSt.q || podSt.gkey ? `<button class="podClr" data-pod="clear" aria-label="Clear">✕</button>` : ""}</div>`;
+  <div class="podSearch">${ICON.search}<input id="podQ" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="${esc(POD_S.search)}" value="${esc(podSt.q)}">${podSt.q || podSt.gkey ? `<button class="podClr" data-pod="clear" aria-label="Clear">✕</button>` : ""}</div>`;
   if (podSt.q || podSt.gkey) {
     h += `<h2>${esc(podSt.q ? POD_S.results(podSt.q) : podSt.gtitle)}</h2>`;
     if (podSt.busy) h += `<div class="spin"></div>`;
@@ -4395,7 +4395,7 @@ function onbShellHTML(step) {
     <div class="onbBubs">${ONB_LANGS.map(([k, n, nat, g], i) => `<button class="onbLb z${i % 4}${onb.langs.has(k) ? " on" : ""}" data-onl="${k}" aria-pressed="${onb.langs.has(k)}" style="--g:${g};--d:${(i % 5) * -0.7}s"><span class="bub"><b>${esc(n)}</b>${nat !== n ? `<small>${esc(nat)}</small>` : ""}<em>${ONB_CHK}</em></span></button>`).join("")}</div></div>
     <div class="onbBar"><button class="onbGhost" data-onx="close">${onb.from === "settings" ? "Cancel" : "Skip"}</button><button class="onbPill" data-onx="next"><span data-onc></span>Next</button></div>`;
   return `<div class="onbGlow g2"></div>${top}<div class="onbScroll"><div class="onbHead"><h1>Apne favourite artists chuno</h1><p data-onlangs>${esc([...onb.langs].map(onbLangName).join(" · "))}</p></div>
-    <label class="onbSearch"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16a6.5 6.5 0 004.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z" fill="currentColor"/></svg><input id="onbQ" type="search" placeholder="Search artists" autocomplete="off" enterkeyhint="search" value="${esc(onb.q)}"><button data-onx="clearq" aria-label="Clear">✕</button></label>
+    <label class="onbSearch"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16a6.5 6.5 0 004.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z" fill="currentColor"/></svg><input id="onbQ" type="search" autocapitalize="none" placeholder="Search artists" autocomplete="off" enterkeyhint="search" value="${esc(onb.q)}"><button data-onx="clearq" aria-label="Clear">✕</button></label>
     <div class="onbArtB" id="onbGrid"></div></div>
     <div class="onbBar"><button class="onbGhost" data-onx="skip">Skip</button><button class="onbPill" data-onx="done"><span data-onc></span>Done</button></div>`;
 }
