@@ -3,12 +3,15 @@
 :root{--bg:#000;--card:#1c1c1e;--card2:#2c2c2e;--line:#38383a;--txt:#fff;--sub:#8e8e93;--acc:#fa2d48;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Comic Sans MS","Comic Neue","DhunComic",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;overscroll-behavior:none}
-body{overflow:hidden;-webkit-user-select:none;user-select:none}
+body{overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
 input{font:inherit}
 .hidden{display:none!important}
 #app{position:fixed;inset:0;display:flex;flex-direction:column}
 #view{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(var(--st) + 12px) 0 calc(150px + var(--sb))}
+/* iOS: keyboard open -> get fixed bottom bars out of the way */
+body.kbOpen #tabs,body.kbOpen #mini,body.kbOpen #dealTick{display:none}
+body.kbOpen #view{padding-bottom:20px}
 h1{font-size:34px;font-weight:800;letter-spacing:-.5px;padding:8px 20px 10px}
 h2{font-size:22px;font-weight:700;padding:22px 20px 10px;display:flex;justify-content:space-between;align-items:baseline}
 h2 a{font-size:16px;font-weight:400;color:var(--acc)}
@@ -311,7 +314,7 @@ button,input,select,textarea{font-family:inherit}
 .impMiss ol{margin:8px 0 0;padding-left:22px;max-height:32vh;overflow:auto;-webkit-overflow-scrolling:touch}
 .impMiss li{font-size:14px;margin:6px 0;color:#e5e5ea}
 .impMiss li small{display:block;color:var(--sub);font-size:12px}
-.impSheet{max-height:calc(100vh - 140px - var(--st));overflow:auto}
+.impSheet{max-height:calc(100vh - 140px - var(--st));max-height:calc(100dvh - 140px - var(--st));overflow:auto}
 
 /* ---- For You + Recap (v16) ---- */
 .recapCard{display:flex;align-items:center;gap:10px;width:calc(100% - 32px);margin:4px 16px 2px;padding:12px 12px 12px 14px;border-radius:14px;text-align:left;color:#fff;background:linear-gradient(110deg,rgba(124,58,237,.35),rgba(250,45,72,.28) 60%,rgba(28,28,30,.9));border:.5px solid rgba(255,255,255,.12)}
@@ -366,7 +369,7 @@ button,input,select,textarea{font-family:inherit}
 .jamAv.more{background:#48484a;font-size:10px}
 .jamAv.big{width:34px;height:34px;font-size:15px;box-shadow:none}
 #mini.jamming::after{content:"🎧";position:absolute;left:4px;top:-8px;font-size:13px;background:var(--acc);border-radius:9px;padding:1px 4px;line-height:15px}
-.jamSheet{max-height:calc(100vh - 150px - var(--st));overflow:auto}
+.jamSheet{max-height:calc(100vh - 150px - var(--st));max-height:calc(100dvh - 150px - var(--st));overflow:auto}
 .jamHead{display:flex;gap:12px;align-items:flex-start;padding:14px 16px 12px;border-bottom:.5px solid var(--line)}
 .jamHead b{font-size:18px}
 .jamHead .sub{color:var(--sub);font-size:13.5px;margin-top:3px;line-height:1.35}
@@ -1025,7 +1028,7 @@ h2.onbRowH>a{flex:0 0 auto}
 #view.rsOn #sbody,#view.rsWait #sbody{display:none}
 .searchBar .rsCancel{flex:none;background:none;border:0;color:var(--accent,#fa2d48);font-size:17px;font-weight:400;padding:8px 2px 8px 0;font-family:inherit;white-space:nowrap;animation:rsIn .18s ease-out}
 @keyframes rsIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
-#rsv{padding:2px 16px 40px;min-height:calc(100vh - 200px);animation:rsFade .15s ease-out}
+#rsv{padding:2px 16px 40px;min-height:calc(100vh - 200px);min-height:calc(100dvh - 200px);animation:rsFade .15s ease-out}
 @keyframes rsFade{from{opacity:0}to{opacity:1}}
 #rsv .rsvH{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px}
 #rsv .rsvH b{font-size:20px;font-weight:700;color:#fff}
