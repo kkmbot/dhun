@@ -10,3 +10,6 @@ node_modules/
 # APK binaries come from GitHub Releases, never committed
 site/files/*.apk
 *.apk
+
+# local SQLite data
+data/
