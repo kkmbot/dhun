@@ -381,6 +381,8 @@ function loadConfig(env, req) {
   TG = "https://api.telegram.org/bot" + TG_TOKEN + "/";
   TG_FILE = "https://api.telegram.org/file/bot" + TG_TOKEN + "/";
 }
+// visitor IP on any host (Cloudflare sets cf-connecting-ip; Node hosts send x-forwarded-for / x-real-ip)
+const clientIP = req => ((req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "?");
 const TG_MAX = 20 * 1024 * 1024 - 64 * 1024; // bot API getFile limit is 20 MB; stay under it so songs also stream back in the app
 const scrub = s => TG_TOKEN ? String(s ?? "").split(TG_TOKEN).join("***") : String(s ?? "");
 async function tg(method, body, isForm) {
@@ -624,7 +626,7 @@ async function pingRoute(env, req, body) {
   if (body.tg && /^[A-Za-z0-9_-]{16,64}$/.test(String(body.c || ""))) { const u = await d.prepare("SELECT chat_id FROM users WHERE code = ? AND linked > 0").bind(String(body.c)).first(); if (u && u.chat_id > 0) chat = u.chat_id; }
   const row = await d.prepare("SELECT last_at FROM devices WHERE did = ?").bind(did).first();
   if (!row) {
-    const ip = req.headers.get("cf-connecting-ip") || "?";
+    const ip = clientIP(req);
     if (await evCount(d, "dnew:" + ip, 3600e3) >= 30) return J({ ok: false, later: 1 }); // max 30 new installs per IP per hour
     await evAdd(d, "dnew:" + ip);
     ls = Math.min(ls, 900);
@@ -934,13 +936,23 @@ async function tgRoute(p, req, env, u, ctx) {
     if (b.op === "purge" && Array.isArray(b.chat_ids)) { const ids = b.chat_ids.map(Number).filter(x => x && x !== TG_ADMIN); for (const id of ids) await d.batch(["users", "people", "udata", "dls", "dlog"].map(t => d.prepare(`DELETE FROM ${t} WHERE chat_id = ?`).bind(id))); return J({ ok: true, purged: ids }); }
     if (b.op === "peek") { const n = async q => ((await d.prepare(q).first()) || {}).n; return J({ people: await n("SELECT COUNT(*) AS n FROM people"), recipients: await n(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`), admin_in: !!(await d.prepare("SELECT 1 AS x FROM people WHERE chat_id = ?").bind(TG_ADMIN).first()), ids: ((await d.prepare("SELECT chat_id, connected, blocked FROM people").all()).results || []), bcast: ((await d.prepare("SELECT id, kind, status, total, sent, failed, blocked FROM bcast ORDER BY id DESC LIMIT 5").all()).results || []) }); }
     if (b.op === "cancel_pending") { await d.prepare("UPDATE bcast SET status = 'cancelled' WHERE status = 'pending'").run(); return J({ ok: true }); }
+    if (b.op === "webhook") { // move the bot's webhook to this deployment (needs BOT_TOKEN + WEBHOOK_SECRET)
+      if (!TG_TOKEN || !HOOK_SECRET) return J({ ok: false, error: "BOT_TOKEN / WEBHOOK_SECRET missing" });
+      const r = await tg("setWebhook", { url: SITE + "api/tg/hook", secret_token: HOOK_SECRET, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false }).catch(e => ({ ok: false, error: scrub(String(e)) }));
+      return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 400) });
+    }
+    if (b.op === "webhook_info") { // where is the webhook currently pointing?
+      if (!TG_TOKEN) return J({ ok: false, error: "BOT_TOKEN missing" });
+      const r = await tg("getWebhookInfo", {}).catch(e => ({ ok: false, error: scrub(String(e)) }));
+      return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 600) });
+    }
     return J({ error: "op?" }, 400);
   }
   const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   const code = body.c || u.searchParams.get("c") || "";
   const d = await db(env);
   if (p === "/api/tg/new" && req.method === "POST") {
-    const ip = req.headers.get("cf-connecting-ip") || "?";
+    const ip = clientIP(req);
     if (await evCount(d, "new:" + ip, 3600e3) >= 12) return J({ error: "Too many tries, wait a bit" }, 429);
     await evAdd(d, "new:" + ip);
     const a = new Uint8Array(24); crypto.getRandomValues(a); const c = btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
@@ -1641,10 +1653,46 @@ async function podRoute(p, req, u) {
   return J({ error: "not found" }, 404);
 }
 
+// ---------- personalized home: shelves built from the user's listening history, playlists & liked songs ----------
+// Linked users get their own feed (server-synced udata: recent plays, liked songs, playlists) + a
+// "Made For You" radio seeded from their tracks + a shelf from their top artist. Guests keep the
+// generic SHELVES. Cache key includes udata rev so a fresh sync busts the cache.
+async function userShelves(env, ctx, code) {
+  const d = await db(env);
+  const usr = await userOf(d, code, ctx);
+  if (!usr || !usr.chat_id || !usr.linked) return null;
+  const row = await d.prepare("SELECT liked, playlists, recent, rev FROM udata WHERE chat_id = ?").bind(usr.chat_id).first().catch(() => null);
+  const rev = (row && row.rev) || 0;
+  const ck = "hm:" + usr.chat_id + ":" + rev;
+  const hit = memGet(ck); if (hit) return hit;
+  const parse = (s, n) => { try { const a = JSON.parse(s || "[]"); return Array.isArray(a) ? a.slice(0, n) : []; } catch (e) { return []; } };
+  const recent = parse(row && row.recent, 60), liked = parse(row && row.liked, 60);
+  const pls = parse(row && row.playlists, 30).filter(pl => pl && Array.isArray(pl.tracks) && pl.tracks.length);
+  const shelves = []; const seen = new Set();
+  const add = (title, items, extra) => { const its = (items || []).filter(t => t && t.id && t.title && !seen.has(t.id)).slice(0, 20); if (its.length >= 4) { its.forEach(t => seen.add(t.id)); shelves.push({ title, query: "", items: its, ...(extra || {}) }); } };
+  // top artists from the user's plays + likes
+  const freq = {}; for (const t of recent.concat(liked)) { const a = String(t.artist || "").split(",")[0].trim().slice(0, 40); if (a) freq[a] = (freq[a] || 0) + 1; }
+  const topArtists = Object.keys(freq).sort((a, b) => freq[b] - freq[a]).slice(0, 3);
+  const saavnSeed = t => t && (!t.src || t.src === "saavn") && /^[\w-]{4,20}$/.test(String(t.id)) ? String(t.id) : "";
+  const seeds = [...new Set(recent.concat(liked).map(saavnSeed).filter(Boolean))].slice(0, 6);
+  const excl = recent.concat(liked).map(t => String(t.id)).slice(0, 200);
+  const [artSongs, trending, fy] = await Promise.all([
+    topArtists.length ? svSearch(topArtists[0], 24).catch(() => []) : Promise.resolve([]),
+    svTrending().catch(() => []),
+    seeds.length || topArtists.length ? forYou({ seeds, artists: topArtists.slice(0, 2), exclude: excl, day: new Date().toISOString().slice(0, 10) }).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (fy && Array.isArray(fy.songs)) add("Made For You", fy.songs);
+  add("Your Liked Songs", liked.slice(0, 20), { open: "liked" });
+  if (topArtists[0]) add("From " + topArtists[0], artSongs, { query: topArtists[0] });
+  for (const pl of pls.slice(0, 3)) if (pl.id) add(pl.name || "Your Playlist", pl.tracks.slice(0, 20), { open: String(pl.id) });
+  add("Trending Now", trending);
+  return shelves.length >= 2 ? { shelves, personal: true } : null;
+}
+
 export default {
   async fetch(req, env, ctx) {
     loadConfig(env, req);
-    const u = new URL(req.url), p = u.pathname, q = (u.searchParams.get("q") || "").slice(0, 200), v = u.searchParams.get("v") || "", id = u.searchParams.get("id") || "";
+    const u = new URL(req.url), p = u.pathname, q = (u.searchParams.get("q") || "").slice(0, 200), v = (u.searchParams.get("v") || "").slice(0, 60), id = u.searchParams.get("id") || "";
     try {
       if (p === "/api/songinfo") { if (!/^[\w-]{3,40}$/.test(id)) return J({ error: "bad id" }, 400); try { return J(await songInfoOf(id), 200, 21600); } catch (e) { return J({ error: 1 }); } }
       if (p === "/api/u/follow") return await userFollow(env, ctx, await impBody(req));
@@ -1710,6 +1758,8 @@ export default {
         try { return J({ items: await svRadio("", u.searchParams.get("artist") || q, "", u.searchParams.get("title") || "") }, 200, 1800); } catch (e) { return J({ items: [] }); }
       }
       if (p === "/api/home") {
+        const hc = (u.searchParams.get("c") || "").trim(); // linked users get their own shelves
+        if (hc) { try { const ps = await userShelves(env, ctx, hc); if (ps) return J(ps, 200, 0); } catch (e) {} }
         const shelves = await Promise.all(SHELVES.map(async ([title, how, query]) => {
           try { const items = how === "trending" ? await svTrending() : how === "pl" ? await svPlaylistByQuery(query) : await svSearch(query, 25); return { title, query: query || "trending hindi songs", items: items.slice(0, 20) }; } catch (e) { return { title, query, items: [] }; }
         }));

@@ -115,14 +115,14 @@ function renderHome() {
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
   if (recent.length) { bindList("recent", recent.slice(0, 20)); h += `<h2>Recently Played</h2><div class="car">${recent.slice(0, 20).map((t, i) => tileHTML(t, i, "recent")).join("")}</div>`; }
   if (homeData) {
-    homeData.shelves.forEach((s, si) => { bindList("shelf" + si, s.items); h += `<h2>${esc(s.title)} <a data-q="${esc(s.query)}">See All</a></h2><div class="car">${s.items.map((t, i) => tileHTML(t, i, "shelf" + si)).join("")}</div>`; });
+    homeData.shelves.forEach((s, si) => { bindList("shelf" + si, s.items); const more = s.query ? `<a data-q="${esc(s.query)}">See All</a>` : s.open ? `<a data-open="${esc(s.open)}">See All</a>` : ""; h += `<h2>${esc(s.title)} ${more}</h2><div class="car">${s.items.map((t, i) => tileHTML(t, i, "shelf" + si)).join("")}</div>`; });
   } else {
     h += `<h2>Top Picks</h2><div class="car">${Array(5).fill('<div class="tile"><img class="skel"></div>').join("")}</div>`;
   }
   view.innerHTML = h;
-  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3)) {
+  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3 || (tgMe.linked && !homeData.personal))) {
     homeLoading = true;
-    api("/api/home").then(d => { homeData = { ...d, at: Date.now() }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
+    api("/api/home" + (tgCode && tgMe.linked ? "?c=" + encodeURIComponent(tgCode) : "")).then(d => { homeData = { ...d, at: Date.now() }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
   }
 }
 
@@ -390,6 +390,7 @@ async function tgRefresh(silent) {
     const me = await api("/api/tg/me?c=" + encodeURIComponent(tgCode)); tgBot = me.bot || tgBot;
     if (!me.known) { tgCode = ""; store.set("tgCode", ""); }
     const was = tgMe.linked; tgMe = { linked: me.linked, username: me.username, name: me.name, first: me.first || "", uid: me.uid || "" }; store.set("tgMe", tgMe);
+    if (was !== me.linked && homeData && (homeData.personal !== me.linked)) { homeData = null; store.set("homeCache", null); } // home feed switches between generic and personalized
     if (me.linked) { const l = await api("/api/tg/mine?c=" + encodeURIComponent(tgCode)); dlIdx = {}; (l.items || []).forEach(x => dlIdx[x.id] = tgItem(x)); saveDl(); syncPull(); }
     if (!silent || was !== me.linked) dlUi();
     return me.linked;
