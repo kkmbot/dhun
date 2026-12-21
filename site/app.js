@@ -51,7 +51,7 @@ const svPls = {}; let svBackHome = false;
 let recapPeriod = store.get("recapPeriod", "week");
 const RECAP = { week: [7, "Week"], month: [30, "Month"], year: [365, "Year"] };
 const cap1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-const IMP_BASE = /(^|\.)tab\.bot$/.test(location.hostname) ? "" : "https://dhun.sites.tab.bot"; // the Android app has no own server
+const IMP_BASE = /(^|\.)tab\.bot$/.test(location.hostname) ? "" : "https://dhun-13e3b1.92.4.67.188.sslip.io"; // the Android app has no own server
 const slim = t => { const o = { id: t.id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || 0, thumb: t.thumb }; if (t.src) o.src = t.src; if (t.url) o.url = t.url; if (t.sid) o.sid = t.sid; if (t.tg) o.tg = 1; if (t.src) o.src = t.src; return o; };
 const isLiked = id => liked.some(t => t.id === id);
 function toggleLike(t) {
@@ -1275,7 +1275,7 @@ async function recapShare() {
   x.font = F(700, 44); x.fillText("Top Artists", 80, 980);
   x.font = F(400, 36); x.fillText(fit(r.topArtists.slice(0, 3).map(a => a.name).join(" · "), 920), 80, 1040);
   x.font = F(400, 34); x.fillText(`Top language: ${cap1(r.lang) || "—"}   ·   Best day: ${bestDayLabel(r.bestDay)}`.slice(0, 70), 80, 1120);
-  x.font = F(700, 40); x.fillStyle = "rgba(255,255,255,.85)"; x.fillText("Dhun · dhun.sites.tab.bot", 80, 1260);
+  x.font = F(700, 40); x.fillStyle = "rgba(255,255,255,.85)"; x.fillText("Dhun · dhun-13e3b1.92.4.67.188.sslip.io", 80, 1260);
   const blob = await new Promise(res => c.toBlob(res, "image/png"));
   const file = new File([blob], `dhun-recap-${recapPeriod}.png`, { type: "image/png" });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: `My ${lbl} in Dhun` }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
@@ -1324,7 +1324,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) saveP
 window.addEventListener("pagehide", savePos); window.addEventListener("beforeunload", savePos);
 document.addEventListener("pause", savePos); // Android: app sent to background
 // ---------- Listen Together (Jam): shared room on the server; every device streams the song itself and follows the room's clock ----------
-const JAM_BASE = IMP_BASE, JAM_SITE = "https://dhun.sites.tab.bot/";
+const JAM_BASE = IMP_BASE, JAM_SITE = "https://dhun-13e3b1.92.4.67.188.sslip.io/";
 const JAM_ICON = '<svg viewBox="0 0 24 24"><path d="M12 3a8 8 0 00-8 8v5.5A2.5 2.5 0 006.5 19H8v-7H6v-1a6 6 0 0112 0v1h-2v7h1.5a2.5 2.5 0 002.5-2.5V11a8 8 0 00-8-8z"/><circle cx="12" cy="21" r="1.2"/><circle cx="8.2" cy="21" r="1.2"/><circle cx="15.8" cy="21" r="1.2"/></svg>';
 let jam = null; // {code, rev, st, mem, lastOk}
 let jamMid = store.get("jamMid", ""); if (!/^[\w-]{6,40}$/.test(jamMid)) { jamMid = "m" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4); store.set("jamMid", jamMid); }
@@ -3003,7 +3003,7 @@ async function shareCard(t, line) {
   toast(tr("Card bana raha hoon…"));
   let cv; try { cv = await shareCardDraw(t, line); } catch (e) { toast(tr("Card nahi ban paya 😕")); return; }
   const url = cv.toDataURL("image/png");
-  const link = t.src === "saavn" ? `https://dhun.sites.tab.bot/?song=${encodeURIComponent(t.id)}` : "https://dhun.sites.tab.bot/";
+  const link = t.src === "saavn" ? `https://dhun-13e3b1.92.4.67.188.sslip.io/?song=${encodeURIComponent(t.id)}` : "https://dhun-13e3b1.92.4.67.188.sslip.io/";
   showSheet(`<div class="sgroup scBox"><img class="scPrev" src="${url}" alt=""><div class="scBtns"><button data-s="share" class="scGo">${esc(tr("Share karo"))} ${ICON.share}</button><button data-s="save">${esc(tr("Save karo"))} ${ICON.dl || ""}</button></div>${line ? `<button data-s="noline">${esc(tr("Line hatao"))}</button>` : ""}</div>`, {
     share: () => { scShare(cv, t, link); },
     save: () => { scSave(cv, t); },
@@ -3956,7 +3956,7 @@ function sc2Brand(ctx, mark, x, y, h, align, col) {
   ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = col || "#fff"; ctx.fillText("Dhun", x0 + mw + gap, y + h * 0.56); ctx.textBaseline = "alphabetic";
   return W;
 }
-const SC2URL = "dhun.sites.tab.bot";
+const SC2URL = "dhun-13e3b1.92.4.67.188.sslip.io";
 
 async function shareCardDraw(t, line) {
   const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
@@ -4966,7 +4966,7 @@ async function lsInGo() {
   go.classList.remove("busy");
   lsExit();
   const url = cv.toDataURL("image/png");
-  const link = t.src === "saavn" ? `https://dhun.sites.tab.bot/?song=${encodeURIComponent(t.id)}` : "https://dhun.sites.tab.bot/";
+  const link = t.src === "saavn" ? `https://dhun-13e3b1.92.4.67.188.sslip.io/?song=${encodeURIComponent(t.id)}` : "https://dhun-13e3b1.92.4.67.188.sslip.io/";
   showSheet(`<div class="sgroup scBox lsBox"><img class="scPrev" src="${url}" alt=""><div class="scBtns"><button data-s="share" class="scGo">${esc(tr("Share karo"))} ${ICON.share}</button><button data-s="save">${esc(tr("Save karo"))} ${ICON.dl || ""}</button></div><button data-s="relines" data-notr>${esc(v25L("Change lines", "Lines badlo", "लाइन बदलो"))}</button></div>`, {
     share: () => { lsShare(cv, t, link, lines); },
     save: () => { lsSave(cv, t); },

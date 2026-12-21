@@ -9,6 +9,7 @@ node_modules/
 
 # APK binaries come from GitHub Releases, never committed
 site/files/*.apk
+!site/files/dhun-app.apk
 *.apk
 
 # local SQLite data

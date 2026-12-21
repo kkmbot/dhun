@@ -1,10 +1,10 @@
 {
-  "versionCode": 25,
-  "versionName": "1.0.10",
-  "apkUrl": "https://dhun.sites.tab.bot/dhun.apk",
-  "notes": "🎧 Listen Together: Auto quality — room ek hi quality pe chalega, sabke net ke hisaab se (kam net wale ke liye apne-aap halka) · fixes",
+  "versionCode": 34,
+  "versionName": "1.0.19",
+  "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
+  "notes": "📱 Naya server + fixes. Update lo, sab waise hi chalega.",
   "force": false,
-  "size": 5061205,
-  "bytes": 5061205,
-  "sha256": "a0c5db29a8cb9f01686a2b3688446d2b5d5bfbc9aa50ac26a1b0196758c0c1c3"
+  "size": 5061304,
+  "bytes": 5061304,
+  "sha256": "322b12d5c34e0e492075cdfbd4b8228753bb9f594c7523711304568b6c6a279c"
 }

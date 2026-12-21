@@ -3,7 +3,7 @@
   "use strict";
   var C = window.Capacitor;
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
-  var API = "https://dhun.sites.tab.bot"; // the live Dhun server (search, Telegram, accounts)
+  var API = "https://dhun-13e3b1.92.4.67.188.sslip.io"; // the live Dhun server (search, Telegram, accounts)
   window.DHUN_NATIVE = true;
   window.DHUN_API = API;
   var P = C.Plugins;

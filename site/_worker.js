@@ -236,7 +236,7 @@ async function svArtists(q) {
 const AR_MAX = 300;
 async function svArtist(id, ctx) {
   const k = "ar2:" + id; const h = memGet(k); if (h) return h;
-  const ck = new Request("https://dhun.sites.tab.bot/__cache/ar2/" + id);
+  const ck = new Request("https://dhun-13e3b1.92.4.67.188.sslip.io/__cache/ar2/" + id);
   try { const c = await caches.default.match(ck); if (c) { const j = await c.json(); if (j && Array.isArray(j.items) && j.items.length) { memSet(k, j, 1800); return j; } } } catch (e) {}
   const page = p => sv("artist.getArtistPageDetails", { artistId: id, page: String(p), category: "", sort_order: "", n_song: "50", n_album: "0" }, "android").catch(() => null);
   const songsOf = r => { const t = r && r.topSongs; return (Array.isArray(t) ? t : (t && t.songs)) || []; };
@@ -305,7 +305,7 @@ async function svMood(m) {
 const lyrClean = s => ent(s).replace(/\s*[\(\[][^\)\]]*[\)\]]/g, " ").split(/\s+[-\u2013\u2014|]\s+/)[0].replace(/\s+/g, " ").trim();
 async function lrclib(path, params) {
   const u = new URL("https://lrclib.net/api/" + path); for (const [a, b] of Object.entries(params)) if (b) u.searchParams.set(a, b);
-  const r = await tfetch(u.toString(), { headers: { "user-agent": "Dhun/1.0 (https://dhun.sites.tab.bot)", accept: "application/json" } }, 6000);
+  const r = await tfetch(u.toString(), { headers: { "user-agent": "Dhun/1.0 (https://dhun-13e3b1.92.4.67.188.sslip.io)", accept: "application/json" } }, 6000);
   if (r.status === 404) return null; if (!r.ok) throw new Error("lrclib " + r.status); return r.json();
 }
 async function getLyrics(b, ctx) {
@@ -313,7 +313,7 @@ async function getLyrics(b, ctx) {
   if (!title) return { synced: "", plain: "", source: "" };
   const k = "lyr2:" + (sid || "") + ":" + title.toLowerCase() + "|" + artist.toLowerCase() + "|" + dur;
   const h = memGet(k); if (h) return h;
-  const ck = new Request("https://dhun.sites.tab.bot/__cache/lyr2/" + encodeURIComponent(k));
+  const ck = new Request("https://dhun-13e3b1.92.4.67.188.sslip.io/__cache/lyr2/" + encodeURIComponent(k));
   try { const c = await caches.default.match(ck); if (c) { const j = await c.json(); memSet(k, j, 3600); return j; } } catch (e) {}
   let hit = null, upstreamOk = false;
   const okDur = x => !dur || !x.duration || Math.abs(x.duration - dur) <= 6;
@@ -1002,7 +1002,7 @@ function parseDeals(html, ch) {
 async function getDeals(env, ctx) {
   const ch = dealsChannel(env), key = "deals:" + ch;
   const hit = memGet(key); if (hit) return hit;
-  const ck = new Request("https://dhun.sites.tab.bot/__cache/deals/" + ch);
+  const ck = new Request("https://dhun-13e3b1.92.4.67.188.sslip.io/__cache/deals/" + ch);
   try { const c = await caches.default.match(ck); if (c) { const j = await c.json(); if (j && Array.isArray(j.items) && j.items.length) { memSet(key, j, 300); return j; } } } catch (e) {}
   let items = [], err = "";
   try { const r = await tfetch(`https://t.me/s/${ch}`, { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36", "accept-language": "en" } }, 8000); if (r.ok) items = parseDeals(await r.text(), ch); else err = "http " + r.status; } catch (e) { err = String((e && e.message) || e); }
@@ -1512,19 +1512,19 @@ async function followNotify(env, todo) {
 const escH = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // ---------- 🎙️ Podcasts (Apple Podcasts directory + the show's own public RSS feed) ----------
-const POD_UA = { "user-agent": "Mozilla/5.0 (Dhun Podcasts; +https://dhun.sites.tab.bot)", accept: "application/rss+xml, application/xml, text/xml, */*" };
+const POD_UA = { "user-agent": "Mozilla/5.0 (Dhun Podcasts; +https://dhun-13e3b1.92.4.67.188.sslip.io)", accept: "application/rss+xml, application/xml, text/xml, */*" };
 const POD_GENRES = { comedy: [1303, "😂 Comedy"], society: [1324, "🧑‍🤝‍🧑 Society & Culture"], education: [1304, "📚 Education"], spiritual: [1314, "🙏 Dharm & Spirituality"], crime: [1488, "🕵️ True Crime"], kids: [1305, "🧸 Kids & Family"], health: [1512, "💪 Health"], business: [1321, "💼 Business"], arts: [1301, "🎭 Arts"], sports: [1545, "🏏 Sports"], news: [1489, "📰 News"], history: [1487, "🏛️ History"] };
 const POD_ROWS = [["top", "🇮🇳 Top India"], ["q:hindi podcast", "🎙️ Hindi Podcasts"], ["q:hindi kahaniyan", "📖 Hindi Kahaniyan"], ["q:bollywood podcast", "🎬 Bollywood"], ["g:comedy"], ["g:spiritual"], ["q:hindi motivation", "🔥 Motivation"], ["g:crime"]];
 async function podCached(key, sec, fn) {
   const m = memGet("pod:" + key); if (m) return m;
-  const ck = new Request("https://dhun.sites.tab.bot/__cache/pod1/" + encodeURIComponent(key));
+  const ck = new Request("https://dhun-13e3b1.92.4.67.188.sslip.io/__cache/pod1/" + encodeURIComponent(key));
   try { const c = await caches.default.match(ck); if (c) { const v = await c.json(); memSet("pod:" + key, v, Math.min(sec, 600)); return v; } } catch (e) {}
   const v = await fn();
   if (v && !v.error) { memSet("pod:" + key, v, Math.min(sec, 600)); try { await caches.default.put(ck, new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + sec } })); } catch (e) {} }
   return v;
 }
 // v1.0.8: Apple sometimes refuses the worker's egress — 1 retry with a different user-agent (the app also falls back to Apple from the phone)
-const POD_AUA = ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", "Podcasts/3.9 (Dhun; +https://dhun.sites.tab.bot)"];
+const POD_AUA = ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1", "Podcasts/3.9 (Dhun; +https://dhun-13e3b1.92.4.67.188.sslip.io)"];
 async function podApple(u, ms = 8000) {
   let r = null, err = null;
   for (let k = 0; k < 2; k++) {
