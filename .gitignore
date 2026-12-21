@@ -14,3 +14,6 @@ site/files/*.apk
 
 # local SQLite data
 data/
+
+# APK binary: allow the one we ship (must come AFTER the *.apk rule)
+!site/files/dhun-app.apk
