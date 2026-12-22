@@ -917,7 +917,7 @@ let SUPPORT_TG = "Memer_guru"; // Telegram handle shown as support contact in bo
 const LINKS = site => `🌐 Web app (iPhone / any phone): ${site}\n📱 Android app (offline download bhi): ${site}${APK_PATH}\n\n💬 Support: @${SUPPORT_TG}`;
 const LINK_BTNS = site => ({ parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🌐 Open Dhun", url: site }, { text: "📱 Android App", url: site + APK_PATH }], [{ text: "📢 Updates Channel", url: "https://t.me/rg_botz" }]] } });
 const WELCOME = (n, site = SITE) => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}`;
-const HELLO = (site = SITE) => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n${LINKS(site)}`;
+const HELLO = (site = SITE) => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}`;
 async function tgHook(env, req, ctx) {
   if (!HOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== HOOK_SECRET) return new Response("no", { status: 403 });
   const dry = HOOK_SECRET && req.headers.get("x-dhun-dry") === HOOK_SECRET ? [] : null; // test mode: replies come back in the response instead of being sent
@@ -954,7 +954,7 @@ async function tgHook(env, req, ctx) {
     await say("Purana server check kar raha hoon…");
     let old = null;
     try { const r = await tfetch(OLD_BASE + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c: imp[1] }) }, 10000); old = await r.json(); } catch (e) {}
-    if (!old || old.error || !old.uid) { await say("Ye code purane server par nahi mila 🤔\n\nCode wahi hota hai jo purani app (purana link) ke Connect Telegram se banta tha — purani site browser me kholo, localStorage 'm_tgCode' me hota hai."); return done(); }
+    if (!old || old.error || !old.uid) { await say("Ye code purane server par nahi mila 🤔\n\nApna purana code (m_tgCode) nikalne ke steps — wahi browser kholo jisme pehle purani app connect ki thi:\n\n💻 PC/Laptop:\n1) Purani site kholo: dhun.sites.tab.bot\n2) F12 dabao → Console tab\n3) Ye paste karke Enter:\ncopy(localStorage.getItem('m_tgCode'))\n→ Code copy ho gaya! Ab yahan bhejo: /import apna_code\n\n📱 Phone (Chrome):\nAddress bar me javascript: type karo, phir ye paste karke Go:\nprompt(localStorage.getItem('m_tgCode'))\n→ Popup me code dikhega\n\nPhone me dikkat ho toh PC pe karo — code har us browser me same hai jahan connect kiya tha. Agar purani app me kabhi Connect nahi kiya tha, toh purana data hoga hi nahi."); return done(); }
     if (String(old.uid) !== String(m.chat.id)) { await say("Ye code kisi doosre Telegram account ka hai — apna hi code bhejo 🙏"); return done(); }
     const J1 = s => { try { return JSON.parse(s || "[]"); } catch (e) { return []; } };
     const curU = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(m.chat.id).first();
