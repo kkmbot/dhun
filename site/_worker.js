@@ -1023,7 +1023,7 @@ async function tgRoute(p, req, env, u, ctx) {
       const r = await tg("setWebhook", { url: SITE + "api/tg/hook", secret_token: HOOK_SECRET, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false }).catch(e => ({ ok: false, error: scrub(String(e)) }));
       return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 400) });
     }
-    if (b.op === "apkpush") { const r = await apkSend(env, "🧪 Dhun APK — admin test copy"); return J({ ok: !!r.ok, tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
+    if (b.op === "apkpush") { const r = await apkSend(env, "🧪 Dhun APK — admin test copy"); return J({ ok: !!(r && (r.ok || r.message_id)), tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
     if (b.op === "mongostats" || b.op === "mongobackfill" || b.op === "mongorestore") {
       if (!env.MONGO) return J({ ok: false, error: "Mongo off (MONGODB_URI missing?)" });
       const sqCounts = async () => { const one = async q => ((await d.prepare(q).first()) || {}).n || 0; return { people: await one("SELECT COUNT(*) AS n FROM people"), users: await one("SELECT COUNT(*) AS n FROM users"), udata: await one("SELECT COUNT(*) AS n FROM udata"), dls: await one("SELECT COUNT(*) AS n FROM dls"), devices: await one("SELECT COUNT(*) AS n FROM devices"), files: await one("SELECT COUNT(*) AS n FROM files") }; };
