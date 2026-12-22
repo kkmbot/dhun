@@ -329,6 +329,17 @@ async function apkMeta(env, u) {
   } catch (e) { APK_META = { sha256: "", bytes: 0, size: 0 }; }
   return APK_META;
 }
+async function apkSend(env, caption) { // Telegram ka URL-fetch kabhi fail hota hai — APK seedha multipart upload karo
+  if (!TG_TOKEN || !TG_ADMIN) return { ok: false, error: "BOT_TOKEN / ADMIN missing" };
+  try {
+    const buf = await (await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", new URL(SITE))))).arrayBuffer();
+    const fd = new FormData();
+    fd.append("chat_id", String(TG_ADMIN));
+    fd.append("caption", String(caption || "🧪 Dhun APK — admin test copy").slice(0, 900));
+    fd.append("document", new Blob([buf], { type: "application/vnd.android.package-archive" }), "Dhun.apk");
+    return await tg("sendDocument", fd, true);
+  } catch (e) { return { ok: false, error: scrub(String(e)) }; }
+}
 const OLD_BASE = "https://dhun.sites.tab.bot/";
 const MOODS = { romantic: ["romantic hindi", "love songs hindi"], sad: ["sad songs hindi", "heartbreak hindi"], party: ["party hindi", "bollywood party"], gym: ["workout hindi", "gym motivation"], bhakti: ["bhakti songs hindi", "bhajan"], lofi: ["lofi hindi", "lofi bollywood"] };
 async function svMood(m) {
@@ -1012,7 +1023,7 @@ async function tgRoute(p, req, env, u, ctx) {
       const r = await tg("setWebhook", { url: SITE + "api/tg/hook", secret_token: HOOK_SECRET, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false }).catch(e => ({ ok: false, error: scrub(String(e)) }));
       return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 400) });
     }
-    if (b.op === "apkpush") { if (!TG_TOKEN || !TG_ADMIN) return J({ ok: false, error: "BOT_TOKEN / ADMIN missing" }); const r = await tg("sendDocument", { chat_id: TG_ADMIN, document: SITE + "dhun.apk", caption: "🧪 Dhun APK — admin test copy" }).catch(e => ({ ok: false, error: scrub(String(e)) })); return J({ ok: !!r.ok, tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
+    if (b.op === "apkpush") { const r = await apkSend(env, "🧪 Dhun APK — admin test copy"); return J({ ok: !!r.ok, tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
     if (b.op === "mongostats" || b.op === "mongobackfill" || b.op === "mongorestore") {
       if (!env.MONGO) return J({ ok: false, error: "Mongo off (MONGODB_URI missing?)" });
       const sqCounts = async () => { const one = async q => ((await d.prepare(q).first()) || {}).n || 0; return { people: await one("SELECT COUNT(*) AS n FROM people"), users: await one("SELECT COUNT(*) AS n FROM users"), udata: await one("SELECT COUNT(*) AS n FROM udata"), dls: await one("SELECT COUNT(*) AS n FROM dls"), devices: await one("SELECT COUNT(*) AS n FROM devices"), files: await one("SELECT COUNT(*) AS n FROM files") }; };
@@ -1819,7 +1830,7 @@ export default {
       if (p === "/api/app-version") { // Android in-app updater; sha/bytes v2.0 se live compute hote hain (APK file se), har naya version admin ko test copy ke liye auto-chala jata hai
         let v = {}; try { const r = await env.ASSETS.fetch(new Request(new URL("/app-version.json", u), { headers: { "cache-control": "no-cache" } })); v = await r.json(); } catch (e) {}
         const meta = await apkMeta(env, u);
-        try { const d2 = await db(env); if (TG_TOKEN && TG_ADMIN && Number(v.versionCode) > 0) { const k = "apkp:" + v.versionCode; if ((await evCount(d2, k, 30 * 86400e3)) < 1) { await evAdd(d2, k); ctx.waitUntil(tg("sendDocument", { chat_id: TG_ADMIN, document: SITE + "dhun.apk", caption: `🧪 Dhun ${v.versionName || v.versionCode} — admin test copy\n${v.notes || ""}` }).catch(() => {})); } } } catch (e) {}
+        try { const d2 = await db(env); if (TG_TOKEN && TG_ADMIN && Number(v.versionCode) > 0) { const k = "apkp:" + v.versionCode; if ((await evCount(d2, k, 30 * 86400e3)) < 1) { await evAdd(d2, k); ctx.waitUntil(apkSend(env, `🧪 Dhun ${v.versionName || v.versionCode} — admin test copy\n${v.notes || ""}`).catch(() => {})); } } } catch (e) {}
         return new Response(JSON.stringify({ versionCode: Number(v.versionCode) || 0, versionName: String(v.versionName || ""), apkUrl: String(v.apkUrl || SITE + "dhun.apk"), notes: String(v.notes || ""), force: !!v.force, sha256: meta.sha256 || "", bytes: meta.bytes || 0, ...(meta.bytes > 0 ? { size: meta.size } : {}) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache, no-store, must-revalidate", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" } });
       }
       if (p === "/api/foryou") { const b = req.method === "POST" ? await impBody(req) : {}; try { return J(await forYou(b)); } catch (e) { return J({ mode: "error", songs: [], playlists: [] }); } }
