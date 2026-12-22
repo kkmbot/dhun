@@ -289,6 +289,47 @@ async function svChart(lang) {
   o = { ...o, kind: "chart" }; memSet(k, o, 3 * 3600); return o;
 }
 // Mood mixes: 2-3 editorial JioSaavn playlists for the mood, interleaved, one copy of each song
+// ---------- v2.0: Hinglish roman for Punjabi (Gurmukhi) & Hindi lines — "ਕਰ ਗਿਆ ਬੇਕਾਰ" -> "kar gia bekaar" ----------
+const ROM_G = { "ਕ":"k","ਖ":"kh","ਗ":"g","ਘ":"gh","ਙ":"ng","ਚ":"ch","ਛ":"chh","ਜ":"j","ਝ":"jh","ਞ":"n","ਟ":"t","ਠ":"th","ਡ":"d","ਢ":"dh","ਣ":"n","ਤ":"t","ਥ":"th","ਦ":"d","ਧ":"dh","ਨ":"n","ਪ":"p","ਫ":"ph","ਬ":"b","ਭ":"bh","ਮ":"m","ਯ":"y","ਰ":"r","ਲ":"l","ਲ਼":"l","ਵ":"v","ੜ":"r","ਸ":"s","ਹ":"h","ਅ":"a","ਆ":"aa","ਇ":"i","ਈ":"ee","ਉ":"u","ਊ":"oo","ਏ":"e","ਐ":"ai","ਓ":"o","ਔ":"au" };
+const ROM_G_M = { "ਾ":"aa","ਿ":"i","ੀ":"ee","ੁ":"u","ੂ":"oo","ੇ":"e","ੈ":"ai","ੋ":"o","ੌ":"au" };
+const ROM_G_S = { "ਂ":"n","ੰ":"n","ੱ":"","੍":"","਼":"" };
+const ROM_D = { "क":"k","ख":"kh","ग":"g","घ":"gh","ङ":"n","च":"ch","छ":"chh","ज":"j","झ":"jh","ञ":"n","ट":"t","ठ":"th","ड":"d","ढ":"dh","ण":"n","त":"t","थ":"th","द":"d","ध":"dh","न":"n","प":"p","फ":"ph","ब":"b","भ":"bh","म":"m","य":"y","र":"r","ल":"l","व":"v","श":"sh","ष":"sh","स":"s","ह":"h","ळ":"l","ज़":"z","ख़":"kh","फ़":"f","अ":"a","आ":"aa","इ":"i","ई":"ee","उ":"u","ऊ":"oo","ए":"e","ऐ":"ai","ओ":"o","औ":"au","ऋ":"ri" };
+const ROM_D_M = { "ा":"aa","ि":"i","ी":"ee","ु":"u","ू":"oo","े":"e","ै":"ai","ो":"o","ौ":"au","ृ":"ri" };
+const ROM_D_S = { "ं":"n","ँ":"n","्":"","़":"" };
+const ROM_G_V = new Set(["ਅ","ਆ","ਇ","ਈ","ਉ","ਊ","ਏ","ਐ","ਓ","ਔ"]);
+const ROM_D_V = new Set(["अ","आ","इ","ई","उ","ऊ","ए","ऐ","ओ","औ","ऋ"]);
+function romanIndic(tx) { // consonant keeps its vowel only when followed by another letter (word-final inherent 'a' dropped)
+  const gur = /[\u0A00-\u0A7F]/.test(tx);
+  const C = gur ? ROM_G : ROM_D, M = gur ? ROM_G_M : ROM_D_M, S = gur ? ROM_G_S : ROM_D_S, V = gur ? ROM_G_V : ROM_D_V;
+  const H = gur ? "੍" : "्";
+  const ch = Array.from(tx);
+  let out = "";
+  for (let i = 0; i < ch.length; i++) {
+    const c = ch[i], nx = ch[i + 1] || "";
+    if (C[c] != null) {
+      out += C[c];
+      const isV = V.has(c), nxC = C[nx] != null && !V.has(nx), nxH = nx === H;
+      if (!isV && nxC) out += "a"; // consonant -> consonant: inherent 'a' in between
+      if (nxH) i++; // halant: next letter is bare
+    } else if (M[c] != null) out += M[c];
+    else if (S[c] != null) out += S[c];
+    else out += c;
+  }
+  return out.replace(/iaa/g, "ia").replace(/\u200c/g, "").replace(/ +/g, " ").trim();
+}
+// ---------- v2.0: live APK sha/bytes + one-time admin test push ----------
+let APK_META = null;
+async function apkMeta(env, u) {
+  if (APK_META) return APK_META;
+  try {
+    const r = await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", u)));
+    const b = await r.arrayBuffer();
+    const d = await crypto.subtle.digest("SHA-256", b);
+    APK_META = { sha256: [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, "0")).join(""), bytes: b.byteLength, size: b.byteLength };
+  } catch (e) { APK_META = { sha256: "", bytes: 0, size: 0 }; }
+  return APK_META;
+}
+const OLD_BASE = "https://dhun.sites.tab.bot/";
 const MOODS = { romantic: ["romantic hindi", "love songs hindi"], sad: ["sad songs hindi", "heartbreak hindi"], party: ["party hindi", "bollywood party"], gym: ["workout hindi", "gym motivation"], bhakti: ["bhakti songs hindi", "bhajan"], lofi: ["lofi hindi", "lofi bollywood"] };
 async function svMood(m) {
   const qs = MOODS[m]; if (!qs) throw new Error("no mood");
@@ -505,12 +546,13 @@ async function nameOf(d, u, ctx) { // -> { first, username } for a linked user
   else if (Date.now() - (n.at || 0) > 12 * 3600e3 && ctx) ctx.waitUntil(nameFetch(d, u.chat_id)); // keep it fresh in the background
   return n || { first: String(u.name || "").split(/\s+/)[0], username: u.username || "" };
 }
-async function personSeen(d, from, connected) {
+async function personSeen(env, d, from, connected) {
   if (!from || !from.id || from.id < 0) return;
   const name = [from.first_name, from.last_name].filter(Boolean).join(" ").slice(0, 60), now = Date.now();
   const was = await d.prepare("SELECT connected, blocked FROM people WHERE chat_id = ?").bind(from.id).first();
   if (from.first_name || from.username) await d.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("tgn:" + from.id, JSON.stringify({ first: String(from.first_name || "").slice(0, 60), last: String(from.last_name || "").slice(0, 60), username: String(from.username || ""), at: now })).run().catch(() => {});
   await d.prepare("INSERT INTO people (chat_id, username, name, first_at, last_seen, blocked, connected) VALUES (?, ?, ?, ?, ?, 0, ?) ON CONFLICT(chat_id) DO UPDATE SET username = excluded.username, name = excluded.name, last_seen = excluded.last_seen, blocked = 0, connected = MAX(people.connected, excluded.connected)").bind(from.id, from.username || "", name, now, now, connected ? 1 : 0).run();
+  if (env && env.MONGO) { try { env.MONGO.upsertPerson({ chat_id: from.id, username: from.username || "", name, last_seen: now, blocked: 0, connected: connected ? 1 : 0 }); } catch (e) {} }
   return { isNew: !was, wasConnected: !!(was && was.connected), wasBlocked: !!(was && was.blocked) };
 }
 const markBlocked = (d, chatId) => d.prepare("UPDATE people SET blocked = 1 WHERE chat_id = ?").bind(chatId).run().catch(() => {});
@@ -566,6 +608,7 @@ async function tgDl(env, body) {
   const row = { chat_id: u.chat_id, id, sid, q: f.q, file_id: (m.audio || {}).file_id || f.file_id, dm_mid: m.message_id, title: f.title, artist: f.artist, album: f.album, dur: f.dur, thumb: f.thumb, bytes: f.bytes, at: Date.now() };
   await d.prepare("INSERT OR REPLACE INTO dls (chat_id, id, sid, q, file_id, dm_mid, title, artist, album, dur, thumb, bytes, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(row.chat_id, row.id, row.sid, row.q, row.file_id, row.dm_mid, row.title, row.artist, row.album, row.dur, row.thumb, row.bytes, row.at).run();
   await d.prepare("INSERT INTO dlog (chat_id, sid, title, artist, at) VALUES (?,?,?,?,?)").bind(row.chat_id, row.sid, row.title, row.artist, row.at).run().catch(() => {});
+  if (env.MONGO) { try { env.MONGO.addDl(row); } catch (e) {} }
   return J({ ok: true, item: dlOut(row) });
 }
 async function tgPath(fileId) {
@@ -631,6 +674,7 @@ async function pingRoute(env, req, body) {
     await evAdd(d, "dnew:" + ip);
     ls = Math.min(ls, 900);
     await d.prepare("INSERT OR IGNORE INTO devices (did, first_at, last_at, pf, v, listen, chat_id, lday, ltoday, pings) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)").bind(did, now, now, pf, v, ls, chat, day, ls).run();
+    if (env.MONGO) { try { env.MONGO.upsertDevice({ did, first_at: now, last_at: now, pf, v, listen: ls, chat_id: chat, lday: day, ltoday: ls, pings: 1 }); } catch (e) {} }
   } else {
     const gap = (now - (row.last_at || 0)) / 1000;
     if (gap < 5) return J({ ok: false, later: 1 }); // client keeps the seconds and sends them later
@@ -657,27 +701,27 @@ async function usageBlock(d) {
   return { conn, guests, text: `👥 Total users: ${conn + guests}\n   🔗 Telegram connected: ${conn}\n   👤 Bina Telegram (Guest): ${guests}\n🆕 Naye aaj: ${nT1 + nT2}\n🟢 Active aaj: ${aT1 + aT2} · 7 din: ${a71 + a72}\n📱 Platform: ${pfs.length ? pfs.map(r => `${PF_NAME[r.pf] || r.pf} ${r.n}`).join(" · ") : "abhi data nahi"}\n⏱ Total sunne ka time: ${fmtDur(lsAll)} (aaj: ${fmtDur(lsT)})\nℹ️ Time/platform v1.0.9 se count hota hai (${tgDev}/${conn} Telegram users ka data aa chuka). Android app users agle APK se.` };
 }
 const USERS_PAGE = 20;
-async function adminUsers(d, page = 1) {
+async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users aur Guests alag-alag lists
   page = Math.max(1, Math.floor(+page || 1));
-  const tot = ((await d.prepare("SELECT (SELECT COUNT(*) FROM people WHERE connected = 1) + (SELECT COUNT(*) FROM devices WHERE chat_id = 0) AS n").first()) || {}).n || 0;
-  const pages = Math.max(1, Math.ceil(tot / USERS_PAGE)); page = Math.min(page, pages);
-  const rs = ((await d.prepare(`SELECT * FROM (
-    SELECT 1 AS tg, CAST(p.chat_id AS TEXT) AS id, p.username AS username, p.name AS name, p.blocked AS blocked,
+  const tg = kind !== "g";
+  const rsAll = tg ? (((await d.prepare(`SELECT 1 AS tg, CAST(p.chat_id AS TEXT) AS id, p.username AS username, p.name AS name, p.blocked AS blocked,
       MIN(COALESCE(p.first_at, 9e15), COALESCE((SELECT MIN(first_at) FROM devices x WHERE x.chat_id = p.chat_id), 9e15)) AS since,
       MAX(COALESCE(p.last_seen, 0), COALESCE((SELECT MAX(last_at) FROM devices x WHERE x.chat_id = p.chat_id), 0)) AS last,
       (SELECT SUM(listen) FROM devices x WHERE x.chat_id = p.chat_id) AS listen,
       (SELECT GROUP_CONCAT(DISTINCT pf) FROM devices x WHERE x.chat_id = p.chat_id) AS pf
-    FROM people p WHERE p.connected = 1
-    UNION ALL
-    SELECT 0, did, '', '', 0, first_at, last_at, listen, pf FROM devices WHERE chat_id = 0
-  ) ORDER BY last DESC LIMIT ? OFFSET ?`).bind(USERS_PAGE, (page - 1) * USERS_PAGE).all()).results || []);
-  if (!rs.length) return { text: "👥 Abhi koi user nahi hai.", page, pages };
+    FROM people p WHERE p.connected = 1 ORDER BY last DESC`).all()).results) || []) : (((await d.prepare("SELECT 0 AS tg, did AS id, '' AS username, '' AS name, 0 AS blocked, first_at AS since, last_at AS last, listen, pf FROM devices WHERE chat_id = 0 ORDER BY last_at DESC").all()).results) || []);
+  const cntT = ((await d.prepare("SELECT COUNT(*) AS n FROM people WHERE connected = 1").first()) || {}).n || 0;
+  const cntG = ((await d.prepare("SELECT COUNT(*) AS n FROM devices WHERE chat_id = 0").first()) || {}).n || 0;
+  const tot = rsAll.length, pages = Math.max(1, Math.ceil(tot / USERS_PAGE)); page = Math.min(page, pages);
+  const rs = rsAll.slice((page - 1) * USERS_PAGE, page * USERS_PAGE);
+  const head = tg ? `🔗 Telegram connected users · ${cntT} total · 👤 Guests: ${cntG}\npage ${page}/${pages}\n` : `👤 Guest users (bina Telegram) · ${cntG} total · 🔗 Telegram: ${cntT}\npage ${page}/${pages}\n`;
+  if (!rs.length) return { text: head + "\n" + (tg ? "🔗 Abhi koi connected user nahi." : "👤 Abhi koi guest nahi."), page, pages, kind };
   const nm = r => r.tg ? `${r.name || ""}${r.username ? (r.name ? " " : "") + "@" + r.username : ""}` || "id " + r.id : `Guest #${String(r.id).slice(0, 4)}`;
   const pf = r => r.pf ? String(r.pf).split(",").map(x => PF_NAME[x] || x).join(" + ") : "app update ka wait";
-  const text = `👥 Users (last active pehle) · page ${page}/${pages} · total ${tot}\n🔗 = Telegram · 👤 = Guest (bina Telegram)\n\n` + rs.map((r, i) => `${(page - 1) * USERS_PAGE + i + 1}. ${r.tg ? "🔗" : "👤"} ${nm(r)}${r.blocked ? " 🚫" : ""}\n    📅 since ${r.since && r.since < 9e15 ? istDate(r.since) : "—"} · 🟢 ${agoTxt(r.last)}\n    ⏱ ${r.listen == null ? "—" : fmtDur(r.listen)} · 📱 ${pf(r)}`).join("\n") + (rs.some(r => r.listen == null) ? "\n\n⏱ — = purana version, time abhi count nahi hua" : "");
-  return { text, page, pages };
+  const text = head + "\n" + rs.map((r, i) => `${(page - 1) * USERS_PAGE + i + 1}. ${r.tg ? "🔗" : "👤"} ${nm(r)}${r.blocked ? " 🚫" : ""}\n    📅 since ${r.since && r.since < 9e15 ? istDate(r.since) : "—"} · 🟢 ${agoTxt(r.last)}\n    ⏱ ${r.listen == null ? "—" : fmtDur(r.listen)} · 📱 ${pf(r)}`).join("\n") + (rs.some(r => r.listen == null) ? "\n\n⏱ — = purana version, time abhi count nahi hua" : "");
+  return { text, page, pages, kind };
 }
-const usersKb = (page, pages) => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", "a:users:" + (page - 1)]] : []), ...(page < pages ? [["Next »", "a:users:" + (page + 1)]] : [])]] : []), [["🔄 Refresh", "a:users:" + page]], [["« Back", "a:panel"]]]);
+const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
 const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
@@ -742,7 +786,7 @@ async function tgCallback(env, ctx, d, q, dry) {
     };
     if (data === "a:panel" || data === "a:refresh") { await edit(await panelText(d), PANEL_KB); return ans(data === "a:refresh" ? "🔄 Updated" : ""); }
     if (data === "a:stats") { await edit(await adminStats(d, env), backKb("a:stats")); return ans(""); }
-    const um = /^a:users(?::(\d+))?$/.exec(data); if (um) { const u = await adminUsers(d, um[1] || 1); await edit(u.text, usersKb(u.page, u.pages)); return ans(""); }
+    const um = /^a:users(?:g)?(?::(\d+))?$/.exec(data); if (um) { const kind = data.startsWith("a:usersg") ? "g" : "tg"; const u = await adminUsers(d, um[1] || 1, kind); await edit(u.text, usersKb(u.page, u.pages, kind)); return ans(""); }
     if (data === "a:top") { await edit(await adminTop(d), backKb("a:top")); return ans(""); }
     if (data === "a:testlog") { const r = await testLog(env, from); return ans(r.message_id ? `✅ Test log bheja (msg #${r.message_id})` : `❌ Log nahi gaya: ${(r.error || "?").slice(0, 150)}`, true); }
     if (data === "a:help") { await edit(ADMIN_HELP_BTN, backKb("")); return ans(""); }
@@ -884,12 +928,37 @@ async function tgHook(env, req, ctx) {
     if (!u) { await say("Ye link purana ho gaya. Dhun app me \"Connect Telegram\" dobara tap karo 🙏\n" + SITE); return done(); }
     if (u.chat_id && u.chat_id !== m.chat.id) { await say("Ye link kisi aur Telegram account se already juda hai. Dhun app me \"Connect Telegram\" dobara tap karo."); return done(); }
     await d.prepare("UPDATE users SET chat_id = ?, username = ?, name = ?, linked = ? WHERE code = ?").bind(m.chat.id, from.username || "", name, Date.now(), st[1]).run();
-    const ps = await personSeen(d, { ...from, id: m.chat.id }, true);
+    if (env.MONGO) { try { const ur = await d.prepare("SELECT * FROM users WHERE code = ?").bind(st[1]).first(); if (ur) env.MONGO.upsertUser(ur); } catch (e) {} }
+    const ps = await personSeen(env, d, { ...from, id: m.chat.id }, true);
     if (ps && ps.isNew) logNewUser(env, lctx, { ...from, id: m.chat.id }, "app se 🔗 Connect Telegram");
     await say(WELCOME(from.first_name || ""), LINK_BTNS(SITE)); return done();
   }
-  const ps = await personSeen(d, { ...from, id: m.chat.id }, false).catch(() => null);
+  const ps = await personSeen(env, d, { ...from, id: m.chat.id }, false).catch(() => null);
   if (ps && ps.isNew) logNewUser(env, lctx, { ...from, id: m.chat.id }, /^\/start/.test(text) ? "bot me ▶️ /start" : "bot me pehla message");
+  const imp = /^\/import(?:@\w+)?\s+([A-Za-z0-9_-]{16,64})\s*$/.exec(text);
+  if (imp) {
+    const k = "imp:" + m.chat.id;
+    if (await evCount(d, k, 86400e3) >= 5) { await say("Import limit poora ho gaya (5/din). Kal try karna 🙏"); return done(); }
+    await evAdd(d, k);
+    await say("Purana server check kar raha hoon…");
+    let old = null;
+    try { const r = await tfetch(OLD_BASE + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c: imp[1] }) }, 10000); old = await r.json(); } catch (e) {}
+    if (!old || old.error || !old.uid) { await say("Ye code purane server par nahi mila 🤔\n\nCode wahi hota hai jo purani app (purana link) ke Connect Telegram se banta tha — purani site browser me kholo, localStorage 'm_tgCode' me hota hai."); return done(); }
+    if (String(old.uid) !== String(m.chat.id)) { await say("Ye code kisi doosre Telegram account ka hai — apna hi code bhejo 🙏"); return done(); }
+    const J1 = s => { try { return JSON.parse(s || "[]"); } catch (e) { return []; } };
+    const curU = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(m.chat.id).first();
+    const curL = J1(curU && curU.liked), curP = J1(curU && curU.playlists), curR = J1(curU && curU.recent);
+    const oldL = Array.isArray(old.liked) ? old.liked : [], oldP = Array.isArray(old.playlists) ? old.playlists : [], oldR = Array.isArray(old.recent) ? old.recent : [];
+    const key = t => String((t && (t.id || t.sid || t.title)) || "");
+    const mg = (a, b) => { const seen = new Set(a.map(key)); return a.concat(b.filter(t => !seen.has(key(t)))); };
+    const mL = curL.length ? mg(curL, oldL) : oldL, mP = curP.length ? mg(curP, oldP) : oldP, mR = (curR.length ? mg(oldR, curR) : oldR).slice(0, 500);
+    const now = Date.now();
+    await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = udata.rev + 1, at = excluded.at").bind(m.chat.id, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now).run();
+    if (env.MONGO) { try { await env.MONGO.putU(m.chat.id, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now); } catch (e) {} }
+    const nTg = [mL.length, mP.length, mR.length];
+    await say(`✅ Purana data wapas mil gaya!\n\n❤️ Liked: ${nTg[0]}\n🎵 Playlists: ${nTg[1]}\n⏱ Recent: ${nTg[2]}\n\n📥 Downloads wapas laane ke liye: files already tumhari is chat me hain (scroll up), naye downloads app se karo.\n\nApp kholo → Library → pull-to-refresh 🔄`, LINK_BTNS(SITE));
+    return done();
+  }
   if (ADMIN_CMDS.test(text)) {
     const isAdmin = from.id === TG_ADMIN && m.chat.id === TG_ADMIN;
     if (isAdmin) { await adminCmd(env, ctx, d, m, text, say); return done(); }
@@ -908,7 +977,8 @@ const SYNC_KEYS = ["liked", "playlists", "recent"];
 async function userData(env, ctx, body) {
   const d = await db(env); const u = await userOf(d, body.c, ctx);
   if (!u || !u.chat_id || !u.linked) return J({ error: "not_linked" }, 401);
-  const row = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(u.chat_id).first();
+  let row = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(u.chat_id).first();
+  if (!row && env.MONGO) { const mu = await env.MONGO.getU(u.chat_id).catch(() => null); if (mu && (mu.liked || mu.playlists || mu.recent)) { await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = excluded.rev, at = excluded.at").bind(u.chat_id, mu.liked || "[]", mu.playlists || "[]", mu.recent || "[]", mu.rev || 0, mu.at || Date.now()).run().catch(() => {}); row = { liked: mu.liked, playlists: mu.playlists, recent: mu.recent, rev: mu.rev || 0, at: mu.at || 0 }; } }
   const cur = { liked: [], playlists: [], recent: [], rev: 0, at: 0 };
   if (row) { for (const k of SYNC_KEYS) { try { cur[k] = JSON.parse(row[k] || "[]"); } catch (e) {} } cur.rev = row.rev || 0; cur.at = row.at || 0; }
   if (body.op === "put") {
@@ -922,6 +992,7 @@ async function userData(env, ctx, body) {
     await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET liked = COALESCE(?, udata.liked), playlists = COALESCE(?, udata.playlists), recent = COALESCE(?, udata.recent), rev = udata.rev + 1, at = ?")
       .bind(u.chat_id, ch.liked || "[]", ch.playlists || "[]", ch.recent || "[]", 1, now, ch.liked ?? null, ch.playlists ?? null, ch.recent ?? null, now).run();
     const r2 = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(u.chat_id).first(); cur.rev = r2 ? r2.rev : cur.rev;
+    if (env.MONGO) { try { await env.MONGO.putU(u.chat_id, ch.liked || "[]", ch.playlists || "[]", ch.recent || "[]", cur.rev, cur.at); } catch (e) {} }
     return J({ ok: true, rev: cur.rev, at: cur.at });
   }
   const n = await nameOf(d, u, ctx);
@@ -941,6 +1012,46 @@ async function tgRoute(p, req, env, u, ctx) {
       const r = await tg("setWebhook", { url: SITE + "api/tg/hook", secret_token: HOOK_SECRET, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false }).catch(e => ({ ok: false, error: scrub(String(e)) }));
       return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 400) });
     }
+    if (b.op === "apkpush") { if (!TG_TOKEN || !TG_ADMIN) return J({ ok: false, error: "BOT_TOKEN / ADMIN missing" }); const r = await tg("sendDocument", { chat_id: TG_ADMIN, document: SITE + "dhun.apk", caption: "🧪 Dhun APK — admin test copy" }).catch(e => ({ ok: false, error: scrub(String(e)) })); return J({ ok: !!r.ok, tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
+    if (b.op === "mongostats" || b.op === "mongobackfill" || b.op === "mongorestore") {
+      if (!env.MONGO) return J({ ok: false, error: "Mongo off (MONGODB_URI missing?)" });
+      const sqCounts = async () => { const one = async q => ((await d.prepare(q).first()) || {}).n || 0; return { people: await one("SELECT COUNT(*) AS n FROM people"), users: await one("SELECT COUNT(*) AS n FROM users"), udata: await one("SELECT COUNT(*) AS n FROM udata"), dls: await one("SELECT COUNT(*) AS n FROM dls"), devices: await one("SELECT COUNT(*) AS n FROM devices"), files: await one("SELECT COUNT(*) AS n FROM files") }; };
+      if (b.op === "mongostats") return J({ ok: true, mongo: await env.MONGO.counts(), sqlite: await sqCounts() });
+      if (b.op === "mongobackfill") return J({ ok: true, pushed: await env.MONGO.backfill(d) });
+      return J({ ok: true, restored: await env.MONGO.restore(d) });
+    }
+    if (b.op === "oldcheck" || b.op === "olddump") { // purane deployment (tab.bot) se data recover — old WEBHOOK_SECRET chahiye
+      const base = String(b.base || OLD_BASE).replace(/\/?$/, "/");
+      const sec = String(b.secret || "");
+      if (!sec) return J({ ok: false, error: "old WEBHOOK_SECRET chahiye (b.secret)" });
+      const probe = async op => { try { const r = await tfetch(base + "api/tg/ops", { method: "POST", headers: { "content-type": "application/json", "x-dhun-ops": sec }, body: JSON.stringify({ op }) }, 10000); const t = await r.text(); return { op, status: r.status, body: t.slice(0, 500) }; } catch (e) { return { op, error: scrub(String(e)).slice(0, 200) }; } };
+      if (b.op === "oldcheck") return J({ ok: true, base, results: await Promise.all(["peek", "dump", "export", "users", "codes", "all"].map(probe)) });
+      const res = await Promise.all(["dump", "export", "users", "codes", "all", "peek"].map(probe));
+      let pairs = null, via = "";
+      for (const r of res) {
+        if (r.status !== 200 || !r.body) continue;
+        try {
+          const j = JSON.parse(r.body);
+          const cand = (j && (j.users || j.codes || (Array.isArray(j.ids) && j.ids.filter(x => x && x.code)))) || (Array.isArray(j) ? j : null);
+          if (Array.isArray(cand) && cand.length && (cand[0].code || cand[0].c)) { pairs = cand.map(x => ({ code: x.code || x.c, chat_id: Number(x.chat_id || x.id) })); via = r.op; break; }
+        } catch (e) {}
+      }
+      if (!pairs) return J({ ok: false, base, note: "code-dump op purane server par nahi mila (oldcheck results dekho)", results: res.map(r => ({ op: r.op, status: r.status })) });
+      let imp = 0, skip = 0;
+      for (const p2 of pairs.slice(0, 300)) {
+        if (!p2.code || !p2.chat_id || p2.chat_id < 1) continue;
+        let u2 = null; try { const r2 = await tfetch(base + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c: p2.code }) }, 10000); u2 = await r2.json(); } catch (e) {}
+        if (!u2 || u2.error || String(u2.uid) !== String(p2.chat_id)) { skip++; continue; }
+        const ex = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(p2.chat_id).first();
+        if (ex && (ex.rev || 0) > (u2.rev || 0)) { skip++; continue; }
+        const L2 = JSON.stringify(u2.liked || []).slice(0, 400000), P2 = JSON.stringify(u2.playlists || []).slice(0, 1500000), R2 = JSON.stringify(u2.recent || []).slice(0, 400000);
+        await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = excluded.rev, at = excluded.at").bind(p2.chat_id, L2, P2, R2, u2.rev || 0, u2.at || Date.now()).run();
+        await d.prepare("INSERT INTO people (chat_id, username, name, first_at, last_seen, blocked, connected) VALUES (?,?,?,?,?,?,1) ON CONFLICT(chat_id) DO UPDATE SET username = COALESCE(NULLIF(excluded.username, ''), people.username), name = COALESCE(NULLIF(excluded.name, ''), people.name), blocked = MIN(people.blocked, excluded.blocked), connected = MAX(people.connected, excluded.connected)").bind(p2.chat_id, String(u2.username || "").slice(0, 60), String(u2.name || "").slice(0, 120), Date.now() - 30 * 86400e3, u2.at || Date.now() - 86400e3, 0).run().catch(() => {});
+        if (env.MONGO) { try { await env.MONGO.putU(p2.chat_id, L2, P2, R2, u2.rev || 0, u2.at || Date.now()); env.MONGO.upsertPerson({ chat_id: p2.chat_id, username: String(u2.username || ""), name: String(u2.name || ""), connected: 1, blocked: 0 }); } catch (e) {} }
+        imp++;
+      }
+      return J({ ok: true, via, total: pairs.length, imported: imp, skipped: skip });
+    }
     if (b.op === "webhook_info") { // where is the webhook currently pointing?
       if (!TG_TOKEN) return J({ ok: false, error: "BOT_TOKEN missing" });
       const r = await tg("getWebhookInfo", {}).catch(e => ({ ok: false, error: scrub(String(e)) }));
@@ -956,7 +1067,8 @@ async function tgRoute(p, req, env, u, ctx) {
     if (await evCount(d, "new:" + ip, 3600e3) >= 12) return J({ error: "Too many tries, wait a bit" }, 429);
     await evAdd(d, "new:" + ip);
     const a = new Uint8Array(24); crypto.getRandomValues(a); const c = btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
-    await d.prepare("INSERT INTO users (code, created) VALUES (?, ?)").bind(c, Date.now()).run();
+    const nowC = Date.now(); await d.prepare("INSERT INTO users (code, created) VALUES (?, ?)").bind(c, nowC).run();
+    if (env.MONGO) { try { env.MONGO.upsertUser({ code: c, created: nowC, chat_id: 0, username: "", name: "", linked: 0 }); } catch (e) {} }
     return J({ code: c, link: `https://t.me/${TG_BOT}?start=${c}`, bot: TG_BOT });
   }
   if (p === "/api/tg/me") { const x = await userOf(d, code, ctx); const n = await nameOf(d, x, ctx); return J({ linked: !!(x && x.chat_id && x.linked), username: n ? n.username : (x?.username || ""), name: n ? [n.first, n.last].filter(Boolean).join(" ") : (x?.name || ""), first: n?.first || "", uid: x && x.linked && x.chat_id ? String(x.chat_id) : "", bot: TG_BOT, known: !!x }); }
@@ -1704,9 +1816,11 @@ export default {
       if (p === "/api/artnew") { try { return await artNew(env, ctx, req.method === "POST" ? await impBody(req) : { ids: (u.searchParams.get("ids") || "").split(",") }); } catch (e) { return J({ items: [] }); } } // v32: New from your artists
       if (p === "/api/ping") return await pingRoute(env, req, await impBody(req)); // v1.0.9: anonymous usage heartbeat
       if (p.startsWith("/api/tg/") || p.startsWith("/api/u/")) return await tgRoute(p, req, env, u, ctx);
-      if (p === "/api/app-version") { // Android in-app updater; values live in /app-version.json (edit that file + swap /dhun.apk to ship a new version)
+      if (p === "/api/app-version") { // Android in-app updater; sha/bytes v2.0 se live compute hote hain (APK file se), har naya version admin ko test copy ke liye auto-chala jata hai
         let v = {}; try { const r = await env.ASSETS.fetch(new Request(new URL("/app-version.json", u), { headers: { "cache-control": "no-cache" } })); v = await r.json(); } catch (e) {}
-        return new Response(JSON.stringify({ versionCode: Number(v.versionCode) || 0, versionName: String(v.versionName || ""), apkUrl: String(v.apkUrl || SITE + "dhun.apk"), notes: String(v.notes || ""), force: !!v.force, sha256: v.sha256 || "", bytes: Number(v.bytes || v.size) || 0, ...(Number(v.size) > 0 ? { size: Number(v.size) } : {}) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache, no-store, must-revalidate", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" } });
+        const meta = await apkMeta(env, u);
+        try { const d2 = await db(env); if (TG_TOKEN && TG_ADMIN && Number(v.versionCode) > 0) { const k = "apkp:" + v.versionCode; if ((await evCount(d2, k, 30 * 86400e3)) < 1) { await evAdd(d2, k); ctx.waitUntil(tg("sendDocument", { chat_id: TG_ADMIN, document: SITE + "dhun.apk", caption: `🧪 Dhun ${v.versionName || v.versionCode} — admin test copy\n${v.notes || ""}` }).catch(() => {})); } } } catch (e) {}
+        return new Response(JSON.stringify({ versionCode: Number(v.versionCode) || 0, versionName: String(v.versionName || ""), apkUrl: String(v.apkUrl || SITE + "dhun.apk"), notes: String(v.notes || ""), force: !!v.force, sha256: meta.sha256 || "", bytes: meta.bytes || 0, ...(meta.bytes > 0 ? { size: meta.size } : {}) }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache, no-store, must-revalidate", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS" } });
       }
       if (p === "/api/foryou") { const b = req.method === "POST" ? await impBody(req) : {}; try { return J(await forYou(b)); } catch (e) { return J({ mode: "error", songs: [], playlists: [] }); } }
       if (p === "/api/svpl") { if (!/^\d{1,15}$/.test(id)) return J({ error: "bad id" }, 400); try { return J(await svPlaylist(id), 200, 1800); } catch (e) { return J({ id, title: "", items: [] }); } }
@@ -1732,7 +1846,7 @@ export default {
       if (p === "/api/chart") { try { return J(await svChart(u.searchParams.get("l") || ""), 200, 1800); } catch (e) { return J({ items: [], error: "not found" }); } }
       if (p === "/api/mood") { try { return J(await svMood(u.searchParams.get("m") || ""), 200, 3600); } catch (e) { return J({ items: [], error: "not found" }); } }
       if (p === "/api/lyrics") { const sp = u.searchParams; try { const o = await getLyrics({ id, title: sp.get("title"), artist: sp.get("artist"), dur: sp.get("dur") }, ctx); return J(o, 200, o.plain || o.synced ? 86400 : 600); } catch (e) { return J({ synced: "", plain: "", source: "", error: 1 }); } }
-      if (p === "/api/translate") { const sp = u.searchParams; const tx = (sp.get("q") || "").slice(0, 6000); const tl = TL_LANGS[sp.get("tl") || ""] ? sp.get("tl") : "hi"; if (!tx.trim()) return J({ error: 1 }, 400); try { const r = await translateText(tx, tl); return J(r, r.error ? 502 : 200, r.error ? 0 : 86400); } catch (e) { return J({ error: 1 }, 502); } }
+      if (p === "/api/translate") { const sp = u.searchParams; const tx = (sp.get("q") || "").slice(0, 6000); const tl = TL_LANGS[sp.get("tl") || ""] ? sp.get("tl") : "hi"; if (!tx.trim()) return J({ error: 1 }, 400); try { if (/[\u0A00-\u0A7F]/.test(tx) || (/[\u0900-\u097F]/.test(tx) && tl === "hi")) return J({ text: romanIndic(tx), tl: "rom", sl: /[\u0A00-\u0A7F]/.test(tx) ? "pa" : "hi", roman: true }, 200, 86400); const r = await translateText(tx, tl); return J(r, r.error ? 502 : 200, r.error ? 0 : 86400); } catch (e) { return J({ error: 1 }, 502); } }
       if (p === "/api/search") {
         if (!q) return J({ items: [] });
         const kind = u.searchParams.get("kind") || "songs";

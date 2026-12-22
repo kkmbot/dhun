@@ -1,6 +1,7 @@
 {
  "name": "Dhun",
  "short_name": "Dhun",
+ "version": "2.0.0",
  "description": "Free, ad-free music player",
  "id": "/",
  "start_url": "/",

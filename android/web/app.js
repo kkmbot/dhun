@@ -247,7 +247,7 @@ function renderSettings() {
     <div class="btnRow" style="padding:6px 0 4px;margin:0"><button data-act="eqReset">Reset to Flat</button></div>
   </div>
   <div class="libLinks" style="margin-top:18px"><button data-open="downloads" class="tgLink">${TGICON}<span>Telegram Downloads <small class="sub">${n} songs</small></span></button><a class="dealRow" href="${esc(deals.join || DEALS_JOIN_DEFAULT)}" target="_blank" rel="noopener"><i class="dealEmoji">🛍️</i><span>Join Deals channel <small class="sub">Daily deals</small></span></a></div>
-  ${footHTML()}<div class="verTag">v1.0.10 · web</div>`;
+  ${footHTML()}<div class="verTag">v2.0.0 · web</div>`;
   requestAnimationFrame(drawEq);
 }
 view.addEventListener("input", e => {
@@ -1256,23 +1256,53 @@ function renderRecap() {
   view.innerHTML = h;
   bindList("recapTop", r.topSongs.map(s => ({ ...s, src: s.src || "saavn" })));
 }
-async function recapShare() {
+async function recapShare() { // v2.0: glass card — same style as song share cards
   const r = recapCalc(recapPeriod), lbl = RECAP[recapPeriod][1];
   try { await document.fonts.load('700 40px "DhunComic"'); } catch (e) {}
   const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#fa2d48"); g.addColorStop(0.55, "#7a1235"); g.addColorStop(1, "#141414"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const F = (w, s) => `${w} ${s}px "Comic Sans MS","Comic Neue","DhunComic",sans-serif`;
-  x.fillStyle = "#fff"; x.textAlign = "left";
-  x.font = F(700, 44); x.fillText(`Your ${lbl} in Dhun 🎧`, 80, 130);
-  x.font = F(700, 150); x.fillText(r.minutes.toLocaleString("en-IN"), 80, 310); x.font = F(400, 40); x.fillText("minutes listened", 86, 370);
-  x.font = F(700, 46); x.fillText(`${r.plays} plays · ${r.songs} songs · ${r.discoveries} new`, 80, 460);
-  const fit = (s, w) => { s = String(s || ""); while (s.length > 3 && x.measureText(s).width > w) s = s.slice(0, -2); return s === String(s) ? s : s; };
-  x.font = F(700, 44); x.fillText("Top Songs", 80, 560);
-  r.topSongs.forEach((s, i) => { x.font = F(700, 38); x.fillText(`${i + 1}. ${fit(s.title, 820)}`, 80, 625 + i * 62); });
-  x.font = F(700, 44); x.fillText("Top Artists", 80, 980);
-  x.font = F(400, 36); x.fillText(fit(r.topArtists.slice(0, 3).map(a => a.name).join(" · "), 920), 80, 1040);
-  x.font = F(400, 34); x.fillText(`Top language: ${cap1(r.lang) || "—"}   ·   Best day: ${bestDayLabel(r.bestDay)}`.slice(0, 70), 80, 1120);
-  x.font = F(700, 40); x.fillStyle = "rgba(255,255,255,.85)"; x.fillText("Dhun · dhun-13e3b1.92.4.67.188.sslip.io", 80, 1260);
+  const top = r.topSongs[0] || null;
+  let art = null, mark = null, col = [58, 26, 62];
+  try { const a = await sc2Assets(top || {}); art = a.art; mark = a.mark; if (art) col = sc2Deep(sc2Color(art, [58, 26, 62]), 110); } catch (e) {}
+  if (!mark) { try { mark = await scLoadImg("/dhun-mark.webp?v=16"); } catch (e) {} }
+  x.fillStyle = sc2Rgb(sc2Deep(col, 40)); x.fillRect(0, 0, W, H);
+  if (art) { try { x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sc2Blur(art, W, H, 0.7), -60, -60, W + 120, H + 120); } catch (e) {} }
+  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(8,5,12,.28)"); g.addColorStop(0.5, "rgba(8,5,12,.42)"); g.addColorStop(1, "rgba(8,5,12,.72)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const cx = 90, cw = W - 180, pad = 44, A = cw - pad * 2, rows = Math.min(r.topSongs.length, 3), hasArt = r.topArtists.length > 0;
+  const ch = pad + 78 + 168 + 84 + (rows ? 64 + rows * 108 + 8 : 0) + (hasArt ? 202 : 0) + 26 + 34 + 56 + pad - 6;
+  const cy = Math.max(60, Math.round((H - ch) / 2) - 10);
+  x.save(); x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 80; x.shadowOffsetY = 30; scRound(x, cx, cy, cw, ch, 56); x.fillStyle = "rgba(30,20,36,.42)"; x.fill(); x.restore();
+  x.save(); scRound(x, cx, cy, cw, ch, 56); x.clip(); x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect(cx, cy, cw, ch);
+  g = x.createLinearGradient(0, cy, 0, cy + 160); g.addColorStop(0, "rgba(255,255,255,.2)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(cx, cy, cw, 160); x.restore();
+  x.strokeStyle = "rgba(255,255,255,.3)"; x.lineWidth = 2.5; scRound(x, cx + 1, cy + 1, cw - 2, ch - 2, 55); x.stroke();
+  const ax = cx + pad; let y = cy + pad;
+  x.textAlign = "left"; x.fillStyle = "rgba(255,255,255,.75)"; x.font = sc2Font(700, 36); x.fillText(("Your " + lbl + " in Dhun").toUpperCase(), ax, y + 30); y += 78;
+  const mins = r.minutes.toLocaleString("en-IN");
+  x.fillStyle = "#fff"; x.font = sc2Font(700, 128); x.fillText(mins, ax, y + 112);
+  x.font = sc2Font(400, 40); x.fillStyle = "rgba(255,255,255,.85)"; x.fillText("minutes", ax + x.measureText(mins).width + 22, y + 112); y += 168;
+  x.font = sc2Font(700, 40); x.fillStyle = "rgba(255,255,255,.9)"; x.fillText(`${r.plays} plays · ${r.songs} songs · ${r.discoveries} new`, ax, y + 24); y += 84;
+  if (rows) {
+    x.fillStyle = "#fff"; x.font = sc2Font(700, 44); x.fillText("Top Songs", ax, y + 24); y += 64;
+    for (let i = 0; i < rows; i++) {
+      const s = r.topSongs[i];
+      let im = null; try { im = await scLoadImg(small(s.thumb) || "/icon-192.png"); } catch (e) {}
+      x.save(); x.shadowColor = "rgba(0,0,0,.4)"; x.shadowBlur = 24; x.shadowOffsetY = 8; scRound(x, ax, y + 8, 92, 92, 20); x.fillStyle = "rgba(255,255,255,.15)"; x.fill(); x.restore();
+      if (im) { x.save(); scRound(x, ax, y + 8, 92, 92, 20); x.clip(); sc2Cover(x, im, ax, y + 8, 92, 92); x.restore(); }
+      x.fillStyle = "rgba(255,255,255,.5)"; x.font = sc2Font(700, 38); x.fillText(String(i + 1), ax + 106, y + 60);
+      x.fillStyle = "#fff"; x.font = sc2Font(700, 40); x.fillText((sc2Fit(x, s.title || "Song", 540, 1, [40, 36, 32], 700).lines[0] || ""), ax + 150, y + 46);
+      x.fillStyle = "rgba(255,255,255,.66)"; x.font = sc2Font(400, 32); x.fillText((sc2Fit(x, s.artist || "", 540, 1, [32, 28], 400).lines[0] || ""), ax + 150, y + 88);
+      x.fillStyle = "#ff6b80"; x.font = sc2Font(700, 36); x.textAlign = "right"; x.fillText((s.plays || 0) + "×", ax + A, y + 60); x.textAlign = "left";
+      y += 108;
+    }
+    y += 8;
+  }
+  if (hasArt) {
+    x.fillStyle = "rgba(255,255,255,.18)"; x.fillRect(ax, y + 14, A, 2); y += 44;
+    x.fillStyle = "#fff"; x.font = sc2Font(700, 40); x.fillText("Top Artists", ax, y + 24); y += 62;
+    x.fillStyle = "rgba(255,255,255,.85)"; x.font = sc2Font(400, 36); x.fillText((sc2Fit(x, r.topArtists.slice(0, 3).map(a => a.name).join(" · "), A, 1, [36, 32, 28], 400).lines[0] || ""), ax, y + 62); y += 96;
+  }
+  y += 26; x.fillStyle = "rgba(255,255,255,.18)"; x.fillRect(ax, y, A, 2);
+  y += 34; const bh = 56; sc2Brand(x, mark, ax, y, bh, "left");
+  x.textAlign = "right"; x.textBaseline = "middle"; x.font = sc2Font(700, 32); x.fillStyle = "#ff6b80"; x.fillText(SC2URL, ax + A, y + bh * 0.56); x.textBaseline = "alphabetic";
   const blob = await new Promise(res => c.toBlob(res, "image/png"));
   const file = new File([blob], `dhun-recap-${recapPeriod}.png`, { type: "image/png" });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: `My ${lbl} in Dhun` }); return; } } catch (e) { if (e && e.name === "AbortError") return; }

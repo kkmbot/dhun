@@ -60,7 +60,69 @@ const DATA_DIR = process.env.DB_PATH ? path.dirname(process.env.DB_PATH)
 const DB_FILE = process.env.DB_PATH || path.join(DATA_DIR, "dhun.db");
 const { db, driver } = await openD1(DB_FILE);
 
-const env = { ...process.env, DB: db, ASSETS };
+// --- MongoDB (v2.0): user-data mirror — deployment badalne par bhi sab data wapas (mirror-on-write + restore-on-boot) ---
+let MONGO = null;
+if (process.env.MONGODB_URI) {
+  try {
+    const { MongoClient } = await import("mongodb");
+    const mc = new MongoClient(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 });
+    await mc.connect();
+    const mo = mc.db("dhun");
+    const C = { people: mo.collection("people"), users: mo.collection("users"), udata: mo.collection("udata"), dls: mo.collection("dls"), devices: mo.collection("devices"), files: mo.collection("files") };
+    const jt = async (fn, tag) => { try { return await fn(); } catch (e) { console.warn("[mongo]", tag, e.message); return null; } };
+    MONGO = {
+      getU: chat_id => jt(() => C.udata.findOne({ chat_id }), "getU"),
+      putU: (chat_id, liked, playlists, recent, rev, at) => jt(() => C.udata.updateOne({ chat_id }, { $set: { chat_id, liked, playlists, recent, rev, at } }, { upsert: true }), "putU"),
+      addDl: row => jt(() => C.dls.updateOne({ chat_id: row.chat_id, id: row.id }, { $set: row }, { upsert: true }), "addDl"),
+      upsertPerson: p => jt(() => C.people.updateOne({ chat_id: p.chat_id }, { $set: p }, { upsert: true }), "upsertPerson"),
+      upsertUser: u => jt(() => C.users.updateOne({ code: u.code }, { $set: u }, { upsert: true }), "upsertUser"),
+      upsertDevice: dv => jt(() => C.devices.updateOne({ did: dv.did }, { $set: dv }, { upsert: true }), "upsertDevice"),
+      counts: () => jt(async () => ({ people: await C.people.countDocuments(), users: await C.users.countDocuments(), udata: await C.udata.countDocuments(), dls: await C.dls.countDocuments(), devices: await C.devices.countDocuments(), files: await C.files.countDocuments() }), "counts"),
+      backfill: async d => {
+        const out = {};
+        const one = async (t, col, key) => { const rs = ((await d.prepare(`SELECT * FROM ${t}`).all()).results) || []; for (const r of rs) await col.updateOne({ [key]: r[key] }, { $set: r }, { upsert: true }); return rs.length; };
+        out.people = await one("people", C.people, "chat_id");
+        out.users = await one("users", C.users, "code");
+        out.devices = await one("devices", C.devices, "did");
+        const two = async (t, col, keys) => { const rs = ((await d.prepare(`SELECT * FROM ${t}`).all()).results) || []; for (const r of rs) await col.updateOne(Object.fromEntries(keys.map(k => [k, r[k]])), { $set: r }, { upsert: true }); return rs.length; };
+        out.udata = await two("udata", C.udata, ["chat_id"]);
+        out.dls = await two("dls", C.dls, ["chat_id", "id"]);
+        out.files = await two("files", C.files, ["sid", "q"]);
+        return out;
+      },
+      restore: async d => {
+        const out = {};
+        const us = (await jt(() => C.udata.find({}).toArray(), "r-udata")) || [];
+        for (const r of us) { const ex = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(r.chat_id).first(); if (!ex || (r.rev || 0) >= (ex.rev || 0)) await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = excluded.rev, at = excluded.at").bind(r.chat_id, r.liked || "[]", r.playlists || "[]", r.recent || "[]", r.rev || 0, r.at || Date.now()).run(); }
+        out.udata = us.length;
+        const ps = (await jt(() => C.people.find({}).toArray(), "r-people")) || [];
+        for (const r of ps) await d.prepare("INSERT INTO people (chat_id, username, name, first_at, last_seen, blocked, connected) VALUES (?,?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET username = excluded.username, name = excluded.name, first_at = COALESCE(people.first_at, excluded.first_at), last_seen = MAX(COALESCE(people.last_seen, 0), COALESCE(excluded.last_seen, 0)), blocked = MAX(people.blocked, excluded.blocked), connected = MAX(people.connected, excluded.connected)").bind(r.chat_id, r.username || "", r.name || "", r.first_at || Date.now(), r.last_seen || 0, r.blocked ? 1 : 0, r.connected ? 1 : 0).run().catch(() => {});
+        out.people = ps.length;
+        const usr = (await jt(() => C.users.find({}).toArray(), "r-users")) || [];
+        for (const r of usr) await d.prepare("INSERT INTO users (code, chat_id, username, name, created, linked) VALUES (?,?,?,?,?,?) ON CONFLICT(code) DO UPDATE SET chat_id = COALESCE(excluded.chat_id, users.chat_id), username = excluded.username, name = excluded.name, created = COALESCE(users.created, excluded.created), linked = MAX(COALESCE(users.linked, 0), COALESCE(excluded.linked, 0))").bind(r.code, r.chat_id || 0, r.username || "", r.name || "", r.created || 0, r.linked || 0).run().catch(() => {});
+        out.users = usr.length;
+        const ds = (await jt(() => C.dls.find({}).toArray(), "r-dls")) || [];
+        for (const r of ds) await d.prepare("INSERT OR IGNORE INTO dls (chat_id, id, sid, q, file_id, dm_mid, title, artist, album, dur, thumb, bytes, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(r.chat_id, r.id, r.sid || r.id, r.q || "320", r.file_id || "", r.dm_mid || 0, r.title || "", r.artist || "", r.album || "", r.dur || 0, r.thumb || "", r.bytes || 0, r.at || Date.now()).run().catch(() => {});
+        out.dls = ds.length;
+        const dvs = (await jt(() => C.devices.find({}).toArray(), "r-dev")) || [];
+        for (const r of dvs) await d.prepare("INSERT OR IGNORE INTO devices (did, first_at, last_at, pf, v, listen, chat_id, lday, ltoday, pings) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(r.did, r.first_at || Date.now(), r.last_at || 0, r.pf || "", r.v || "", r.listen || 0, r.chat_id || 0, r.lday || 0, r.ltoday || 0, r.pings || 0).run().catch(() => {});
+        out.devices = dvs.length;
+        const fs = (await jt(() => C.files.find({}).toArray(), "r-files")) || [];
+        for (const r of fs) await d.prepare("INSERT OR IGNORE INTO files (sid, q, file_id, mid, title, artist, album, dur, thumb, bytes, at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(r.sid, r.q, r.file_id || "", r.mid || 0, r.title || "", r.artist || "", r.album || "", r.dur || 0, r.thumb || "", r.bytes || 0, r.at || Date.now()).run().catch(() => {});
+        out.files = fs.length;
+        return out;
+      },
+    };
+    console.log("[mongo] connected: dhun");
+  } catch (e) { console.warn("[mongo] off:", e.message); MONGO = null; }
+}
+const env = { ...process.env, DB: db, ASSETS, MONGO };
+if (MONGO) { // fresh/empty DB par Mongo se sab wapas (future deployments ke liye)
+  try {
+    const n0 = ((await db.prepare("SELECT (SELECT COUNT(*) FROM people) + (SELECT COUNT(*) FROM users) AS n").first()) || {}).n || 0;
+    if (!n0) { const rr = await MONGO.restore(db); console.log("[mongo] fresh-boot restore:", JSON.stringify(rr)); }
+  } catch (e) { console.warn("[mongo] boot restore skipped:", e.message); }
+}
 const ctx = {
   waitUntil(p) { try { Promise.resolve(p).catch(() => {}); } catch {} },
   passThroughOnException() {},
