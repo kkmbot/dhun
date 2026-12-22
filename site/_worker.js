@@ -341,6 +341,22 @@ async function apkSend(env, caption) { // Telegram ka URL-fetch kabhi fail hota 
   } catch (e) { return { ok: false, error: scrub(String(e)) }; }
 }
 const OLD_BASE = "https://dhun.sites.tab.bot/";
+async function oldDataGet(c) { // purane server se user ka synced data (liked/playlists/recent)
+  try { const r = await tfetch(OLD_BASE + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c }) }, 10000); return await r.json(); } catch (e) { return null; }
+}
+async function importMerge(env, d, chatId, old) { // purana data merge: SQLite + MongoDB dono
+  const J1 = s => { try { return JSON.parse(s || "[]"); } catch (e) { return []; } };
+  const curU = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(chatId).first();
+  const curL = J1(curU && curU.liked), curP = J1(curU && curU.playlists), curR = J1(curU && curU.recent);
+  const oldL = Array.isArray(old.liked) ? old.liked : [], oldP = Array.isArray(old.playlists) ? old.playlists : [], oldR = Array.isArray(old.recent) ? old.recent : [];
+  const key = t => String((t && (t.id || t.sid || t.title)) || "");
+  const mg = (a, b) => { const seen = new Set(a.map(key)); return a.concat(b.filter(t => !seen.has(key(t)))); };
+  const mL = curL.length ? mg(curL, oldL) : oldL, mP = curP.length ? mg(curP, oldP) : oldP, mR = (curR.length ? mg(oldR, curR) : oldR).slice(0, 500);
+  const now = Date.now();
+  await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = udata.rev + 1, at = excluded.at").bind(chatId, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now).run();
+  if (env.MONGO) { try { await env.MONGO.putU(chatId, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now); } catch (e) {} }
+  return [mL.length, mP.length, mR.length];
+}
 const MOODS = { romantic: ["romantic hindi", "love songs hindi"], sad: ["sad songs hindi", "heartbreak hindi"], party: ["party hindi", "bollywood party"], gym: ["workout hindi", "gym motivation"], bhakti: ["bhakti songs hindi", "bhajan"], lofi: ["lofi hindi", "lofi bollywood"] };
 async function svMood(m) {
   const qs = MOODS[m]; if (!qs) throw new Error("no mood");
@@ -936,7 +952,20 @@ async function tgHook(env, req, ctx) {
   const st = /^\/start(?:@\w+)?\s+([A-Za-z0-9_-]{16,64})$/.exec(text);
   if (st) {
     const u = await d.prepare("SELECT * FROM users WHERE code = ?").bind(st[1]).first();
-    if (!u) { await say("Ye link purana ho gaya. Dhun app me \"Connect Telegram\" dobara tap karo 🙏\n" + SITE); return done(); }
+    if (!u) { // purani app ke "Connect" link me user ka purana bound code hota hai — auto-import
+      const impLim = "imp:" + m.chat.id;
+      if (await evCount(d, impLim, 86400e3) < 8) {
+        const old = await oldDataGet(st[1]);
+        if (old && !old.error && old.uid && String(old.uid) === String(m.chat.id)) {
+          await evAdd(d, impLim);
+          const n = await importMerge(env, d, m.chat.id, old);
+          await personSeen(env, d, { ...from, id: m.chat.id }, false).catch(() => null);
+          await say(`✅ Purana data wapas mil gaya! 🎉 (purani app ke Connect link se)\n\n❤️ Liked: ${n[0]}\n🎵 Playlists: ${n[1]}\n⏱ Recent: ${n[2]}\n\n📥 Downloads: files already tumhari is chat me hain (scroll up)\n\nNaya app kholo → Library → Connect Telegram → pura library wahan bhi dikhega 🔄`, LINK_BTNS(SITE));
+          return done();
+        }
+      }
+      await say("Ye link purana ho gaya. Dhun app me \"Connect Telegram\" dobara tap karo 🙏\n" + SITE + "\n\n(Purana data wapas chahiye? Bot me /import likho — steps milenge)"); return done();
+    }
     if (u.chat_id && u.chat_id !== m.chat.id) { await say("Ye link kisi aur Telegram account se already juda hai. Dhun app me \"Connect Telegram\" dobara tap karo."); return done(); }
     await d.prepare("UPDATE users SET chat_id = ?, username = ?, name = ?, linked = ? WHERE code = ?").bind(m.chat.id, from.username || "", name, Date.now(), st[1]).run();
     if (env.MONGO) { try { const ur = await d.prepare("SELECT * FROM users WHERE code = ?").bind(st[1]).first(); if (ur) env.MONGO.upsertUser(ur); } catch (e) {} }
@@ -952,21 +981,10 @@ async function tgHook(env, req, ctx) {
     if (await evCount(d, k, 86400e3) >= 5) { await say("Import limit poora ho gaya (5/din). Kal try karna 🙏"); return done(); }
     await evAdd(d, k);
     await say("Purana server check kar raha hoon…");
-    let old = null;
-    try { const r = await tfetch(OLD_BASE + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c: imp[1] }) }, 10000); old = await r.json(); } catch (e) {}
+    const old = await oldDataGet(imp[1]);
     if (!old || old.error || !old.uid) { await say("Ye code purane server par nahi mila 🤔\n\nApna purana code (m_tgCode) nikalne ke steps — wahi browser kholo jisme pehle purani app connect ki thi:\n\n💻 PC/Laptop:\n1) Purani site kholo: dhun.sites.tab.bot\n2) F12 dabao → Console tab\n3) Ye paste karke Enter:\ncopy(localStorage.getItem('m_tgCode'))\n→ Code copy ho gaya! Ab yahan bhejo: /import apna_code\n\n📱 Phone (Chrome):\nAddress bar me javascript: type karo, phir ye paste karke Go:\nprompt(localStorage.getItem('m_tgCode'))\n→ Popup me code dikhega\n\nPhone me dikkat ho toh PC pe karo — code har us browser me same hai jahan connect kiya tha. Agar purani app me kabhi Connect nahi kiya tha, toh purana data hoga hi nahi."); return done(); }
     if (String(old.uid) !== String(m.chat.id)) { await say("Ye code kisi doosre Telegram account ka hai — apna hi code bhejo 🙏"); return done(); }
-    const J1 = s => { try { return JSON.parse(s || "[]"); } catch (e) { return []; } };
-    const curU = await d.prepare("SELECT * FROM udata WHERE chat_id = ?").bind(m.chat.id).first();
-    const curL = J1(curU && curU.liked), curP = J1(curU && curU.playlists), curR = J1(curU && curU.recent);
-    const oldL = Array.isArray(old.liked) ? old.liked : [], oldP = Array.isArray(old.playlists) ? old.playlists : [], oldR = Array.isArray(old.recent) ? old.recent : [];
-    const key = t => String((t && (t.id || t.sid || t.title)) || "");
-    const mg = (a, b) => { const seen = new Set(a.map(key)); return a.concat(b.filter(t => !seen.has(key(t)))); };
-    const mL = curL.length ? mg(curL, oldL) : oldL, mP = curP.length ? mg(curP, oldP) : oldP, mR = (curR.length ? mg(oldR, curR) : oldR).slice(0, 500);
-    const now = Date.now();
-    await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = udata.rev + 1, at = excluded.at").bind(m.chat.id, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now).run();
-    if (env.MONGO) { try { await env.MONGO.putU(m.chat.id, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now); } catch (e) {} }
-    const nTg = [mL.length, mP.length, mR.length];
+    const nTg = await importMerge(env, d, m.chat.id, old);
     await say(`✅ Purana data wapas mil gaya!\n\n❤️ Liked: ${nTg[0]}\n🎵 Playlists: ${nTg[1]}\n⏱ Recent: ${nTg[2]}\n\n📥 Downloads wapas laane ke liye: files already tumhari is chat me hain (scroll up), naye downloads app se karo.\n\nApp kholo → Library → pull-to-refresh 🔄`, LINK_BTNS(SITE));
     return done();
   }
