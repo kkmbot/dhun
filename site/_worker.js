@@ -749,7 +749,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – Dhun App 2.0 ka APK isi chat me bhejo\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
@@ -850,6 +850,7 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/help") return say(ADMIN_HELP);
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
+  if (cmd === "/app" || cmd === "/apk") { const r = await apkSend(env, "🚀 Dhun App 2.0 — cinematic splash, naya purple brand (Sora), festivals + desktop support. Install karo! (Purani 2.0 installed hai to pehle uninstall karna padega — naya signing.)"); return say(r && (r.ok || r.message_id) ? "📲 App 2.0 bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
   if (cmd === "/users") { const u = await adminUsers(d, text.split(/\s+/)[1] || 1); return say(u.text, u.pages > 1 ? { reply_markup: usersKb(u.page, u.pages) } : undefined); }
   const nRecip = async () => ((await d.prepare(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`).first()) || {}).n || 0;
   if (cmd === "/broadcast") {

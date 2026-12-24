@@ -3957,7 +3957,7 @@ function sc2Blur(src, w, h, crop) {
 }
 // dominant (saturation-weighted average) colour of the artwork; [r,g,b]; never throws
 function sc2Color(art, fb) {
-  fb = fb || [250, 45, 72]; if (!art) return fb;
+  fb = fb || [124, 77, 255]; if (!art) return fb;
   try {
     const c = document.createElement("canvas"); c.width = c.height = 24; const x = c.getContext("2d"); x.drawImage(art, 0, 0, 24, 24);
     const d = x.getImageData(0, 0, 24, 24).data; let r = 0, g = 0, b = 0, n = 0;
