@@ -3242,7 +3242,7 @@ view.addEventListener("click", e => { const b = e.target.closest("[data-act=lang
       const el = document.createElement("div"); el.id = "appBan";
       el.innerHTML = `<img src="/icon-192.png" alt=""><div><b>${esc(appLang === "hi" ? "Dhun ऐप डाउनलोड करें" : appLang === "en" ? "Get the Dhun app" : "Dhun app download karo")}</b><small>${esc(appLang === "hi" ? "बेहतर आवाज़, ऑफ़लाइन गाने, होम-स्क्रीन विजेट" : appLang === "en" ? "Better sound, offline songs, home-screen widget" : "Better sound, offline gaane, home-screen widget")}${mb ? " · " + mb : ""}</small></div><a href="/dhun.apk" class="abGo" download>${esc(appLang === "hi" ? "डाउनलोड" : "Download")}</a><button class="abX" aria-label="Close">✕</button>`;
       document.body.appendChild(el); requestAnimationFrame(() => el.classList.add("show"));
-      const bye = () => { store.set("appBanUntil", Date.now() + 7 * 864e5); el.classList.remove("show"); setTimeout(() => el.remove(), 400); };
+      const bye = () => { store.set("appBanUntil", Date.now() + 864e5); el.classList.remove("show"); setTimeout(() => el.remove(), 400); }; // 1 din cooldown: Android browser me APK prompt roz dikhe
       el.querySelector(".abX").onclick = bye; el.querySelector(".abGo").addEventListener("click", () => setTimeout(bye, 300));
       setTimeout(() => { if (el.isConnected) { el.classList.remove("show"); setTimeout(() => el.remove(), 400); } }, 20000); // shows again next visit unless dismissed
     }).catch(() => {});
@@ -5448,8 +5448,8 @@ function jamAutoHTML() { return `<button class="setRow jamAutoRow" data-s="jamAu
 function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); applyQualityNow(); qlRowRefresh(); }
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
-/* ===== v45 (Dhun 3.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 45, name: "3.0.0" };
+/* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
+const DHUN_VER = { code: 46, name: "2.0.0" };
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
