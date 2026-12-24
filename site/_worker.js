@@ -850,7 +850,7 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/help") return say(ADMIN_HELP);
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
-  if (cmd === "/app" || cmd === "/apk") { const r = await apkSend(env, "🚀 Latest Dhun app — iOS-style fonts, naya animated splash, Settings logo fix. Purani app ke UPAR hi install karo (update popup se bhi aa sakta hai) — uninstall ki zaroorat nahi."); return say(r && (r.ok || r.message_id) ? "📲 App 2.0 bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
+  if (cmd === "/app" || cmd === "/apk") { const r = await apkSend(env, "🚀 Dhun 3.0 — Good Morning me aapka naam, Settings me Check for Update, naya matched logo. Purani app ke UPAR hi install karo — uninstall ki zaroorat nahi."); return say(r && (r.ok || r.message_id) ? "📲 Dhun 3.0 bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
   if (cmd === "/users") { const u = await adminUsers(d, text.split(/\s+/)[1] || 1); return say(u.text, u.pages > 1 ? { reply_markup: usersKb(u.page, u.pages) } : undefined); }
   const nRecip = async () => ((await d.prepare(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`).first()) || {}).n || 0;
   if (cmd === "/broadcast") {
