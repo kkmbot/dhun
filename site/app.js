@@ -2047,7 +2047,7 @@ const GREET_SUB = {
   night: ["Sone se pehle kuch soft sa? 🌙", "Raat, headphones aur aapke gaane 🎧", "Thoda music, thoda sukoon 🎵", "Aaj kya sunoge? 🎧"],
 };
 let greetSeq = (store.get("greetSeq", 0) + 1) % 1000; store.set("greetSeq", greetSeq);
-function festMeta() { try { return window.__fest || (typeof homeData !== "undefined" && homeData && homeData.fest) || null; } catch (e) { return null; } }
+function festMeta() { try { const f = (typeof homeData !== "undefined" && homeData && homeData.fest) || null; if (f && f.title) return f; const w = window.__fest; return w && w.title ? w : null; } catch (e) { return null; } }
 function greetData() {
   const F = festMeta(); // v51: festival chalu to yahi existing card wish dikhata hai (naya card nahi)
   if (F && F.title) return { k: "fest", title: F.title, sub: F.sub, fb: F.b || "" };
@@ -3944,7 +3944,7 @@ const sc2Font = (w, px, it) => `${it ? "italic " : ""}${w} ${px}px ${SC2F}`;
 async function sc2Assets(t) {
   const big = String(t.thumb || "").replace(/(150x150|50x50)/, "500x500") || ytThumb(t.id);
   try { await Promise.all([document.fonts.load('700 64px "DhunComic"'), document.fonts.load('400 40px "DhunComic"'), document.fonts.load('700 40px "DhunComic"', "सय")]); } catch (e) {}
-  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png" : "/dhun-mark.webp?v=60")]);
+  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png?v=60" : "/dhun-mark.webp?v=60")]);
   return { art, mark };
 }
 // soft blur without ctx.filter (iOS Safari has none): shrink in steps, then scale up smoothly

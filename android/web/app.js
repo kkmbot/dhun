@@ -115,14 +115,14 @@ function renderHome() {
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
   if (recent.length) { bindList("recent", recent.slice(0, 20)); h += `<h2>Recently Played</h2><div class="car">${recent.slice(0, 20).map((t, i) => tileHTML(t, i, "recent")).join("")}</div>`; }
   if (homeData) {
-    homeData.shelves.forEach((s, si) => { bindList("shelf" + si, s.items); h += `<h2>${esc(s.title)} <a data-q="${esc(s.query)}">See All</a></h2><div class="car">${s.items.map((t, i) => tileHTML(t, i, "shelf" + si)).join("")}</div>`; });
+    homeData.shelves.forEach((s, si) => { bindList("shelf" + si, s.items); const more = s.query ? `<a data-q="${esc(s.query)}">See All</a>` : s.open ? `<a data-open="${esc(s.open)}">See All</a>` : ""; h += `<h2>${esc(s.title)} ${more}</h2><div class="car">${s.items.map((t, i) => tileHTML(t, i, "shelf" + si)).join("")}</div>`; });
   } else {
     h += `<h2>Top Picks</h2><div class="car">${Array(5).fill('<div class="tile"><img class="skel"></div>').join("")}</div>`;
   }
   view.innerHTML = h;
-  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3)) {
+  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3 || (tgMe.linked && !homeData.personal))) {
     homeLoading = true;
-    api("/api/home").then(d => { homeData = { ...d, at: Date.now() }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
+    api("/api/home" + (tgCode && tgMe.linked ? "?c=" + encodeURIComponent(tgCode) : "")).then(d => { homeData = { ...d, at: Date.now() }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
   }
 }
 
@@ -145,7 +145,7 @@ function renderSearch() {
   }
   const had = document.activeElement && document.activeElement.id === "q";
   const caret = had ? document.activeElement.selectionStart : null;
-  view.innerHTML = `<div class="searchBar"><div class="searchBox">${ICON.search}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Songs, artists, lyrics" value="${esc(s.typing ? s.typed : s.q)}"></div></div><div id="sbody">${body}</div>`;
+  view.innerHTML = `<div class="searchBar"><div class="searchBox">${ICON.search}<input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Songs, artists, lyrics" value="${esc(s.typing ? s.typed : s.q)}"></div></div><div id="sbody">${body}</div>`;
   const q = $("#q");
   if (had) { q.focus(); try { q.setSelectionRange(caret, caret); } catch (e) {} }
   q.oninput = () => {
@@ -390,6 +390,7 @@ async function tgRefresh(silent) {
     const me = await api("/api/tg/me?c=" + encodeURIComponent(tgCode)); tgBot = me.bot || tgBot;
     if (!me.known) { tgCode = ""; store.set("tgCode", ""); }
     const was = tgMe.linked; tgMe = { linked: me.linked, username: me.username, name: me.name, first: me.first || "", uid: me.uid || "" }; store.set("tgMe", tgMe);
+    if (was !== me.linked && homeData && (homeData.personal !== me.linked)) { homeData = null; store.set("homeCache", null); } // home feed switches between generic and personalized
     if (me.linked) { const l = await api("/api/tg/mine?c=" + encodeURIComponent(tgCode)); dlIdx = {}; (l.items || []).forEach(x => dlIdx[x.id] = tgItem(x)); saveDl(); syncPull(); }
     if (!silent || was !== me.linked) dlUi();
     return me.linked;
@@ -992,6 +993,8 @@ syncModes();
 window.addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
 (function(){const s=document.getElementById("splash");if(!s)return;setTimeout(function(){s.classList.add("done");setTimeout(function(){s.remove()},500)},1800);})(); // v58: uploaded splash design — 1.8s auto-hide + .45s fade (pehle 3.4s tha)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// iOS: hide bottom bars while the keyboard is open (visualViewport)
+if (window.visualViewport) { const setKB = () => document.body.classList.toggle("kbOpen", visualViewport.height < innerHeight - 120); visualViewport.addEventListener("resize", setKB); setKB(); }
 window.__m = { P, queue: () => queue, get audio() { return audio; }, doSearch, playList, lists, get mode() { return mode; }, cfg, setSaver, setEq, setPreset, download, dl: () => dlIdx, dlJobs, removeDl,
   eq() { const o = { on: eqOn, routed: eqRouted, ctx: actx && actx.state, gains: eqNodes.map(n => +n.gain.value.toFixed(2)), types: eqNodes.map(n => n.type), pre: preGain && +preGain.gain.value.toFixed(3) }; if (analyser) { const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d); let sq = 0; for (const x of d) sq += x * x; o.rms = +Math.sqrt(sq / d.length).toFixed(4); } return o; } };
 rerender(); syncPlay();
@@ -2044,7 +2047,10 @@ const GREET_SUB = {
   night: ["Sone se pehle kuch soft sa? 🌙", "Raat, headphones aur aapke gaane 🎧", "Thoda music, thoda sukoon 🎵", "Aaj kya sunoge? 🎧"],
 };
 let greetSeq = (store.get("greetSeq", 0) + 1) % 1000; store.set("greetSeq", greetSeq);
+function festMeta() { try { const f = (typeof homeData !== "undefined" && homeData && homeData.fest) || null; if (f && f.title) return f; const w = window.__fest; return w && w.title ? w : null; } catch (e) { return null; } }
 function greetData() {
+  const F = festMeta(); // v51: festival chalu to yahi existing card wish dikhata hai (naya card nahi)
+  if (F && F.title) return { k: "fest", title: F.title, sub: F.sub, fb: F.b || "" };
   const h = new Date().getHours();
   const k = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 21 ? "evening" : "night";
   const title = { morning: "Good Morning ☀️", afternoon: "Good Afternoon 🌤️", evening: "Good Evening 🌆", night: "Good Night 🌙" }[k];
@@ -2052,11 +2058,9 @@ function greetData() {
   try { if (tgMe && tgMe.linked) name = realName(tgMe.first) || realName(String(tgMe.name || "").split(/\s+/)[0]); } catch (e) {}
   name = name.split(/\s+/)[0].slice(0, 18);
   const subs = GREET_SUB[k];
-  const fG = (() => { try { return window.__fest && window.__fest.cur(); } catch (e) { return null; } })();
-  if (fG) return { k, title: name ? fG.wish.replace(/ (\S+)$/, `, ${name} $1`) : fG.wish, sub: fG.sub };
   return { k, title: name ? title.replace(/ (\S+)$/, `, ${name} $1`) : title, sub: subs[greetSeq % subs.length] };
 }
-function greetHTML() { const g = greetData(); return `<div class="greet ${g.k}" data-greet><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
+function greetHTML() { const g = greetData(); const F = festMeta(); const gar = F && F.ems && F.ems.length ? `<div class="festGarland" data-notr>${F.ems.slice(0, 9).map(e => `<span>${e}</span>`).join("")}</div>` : ""; return `${gar}<div class="greet ${g.k}" data-greet${g.fb ? ` style="--fB:${esc(g.fb)}"` : ""}><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
 function greetPaint() { const el = view.querySelector("[data-greet]"); if (!el) return; const g = greetData(); el.className = "greet " + g.k; el.querySelector("b").textContent = g.title; el.querySelector("small").textContent = g.sub; }
 const rawRenderHomeV22 = renderHome;
 renderHome = function () {
@@ -3350,7 +3354,7 @@ function podContHTML() {
 }
 function podHomeHTML(backLabel) {
   let h = `<button class="back" data-pod="back">${ICON.chev}${esc(backLabel)}</button><h1 class="podH1">${POD_ICON}${esc(POD_S.title)}</h1>
-  <div class="podSearch">${ICON.search}<input id="podQ" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${esc(POD_S.search)}" value="${esc(podSt.q)}">${podSt.q || podSt.gkey ? `<button class="podClr" data-pod="clear" aria-label="Clear">✕</button>` : ""}</div>`;
+  <div class="podSearch">${ICON.search}<input id="podQ" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="${esc(POD_S.search)}" value="${esc(podSt.q)}">${podSt.q || podSt.gkey ? `<button class="podClr" data-pod="clear" aria-label="Clear">✕</button>` : ""}</div>`;
   if (podSt.q || podSt.gkey) {
     h += `<h2>${esc(podSt.q ? POD_S.results(podSt.q) : podSt.gtitle)}</h2>`;
     if (podSt.busy) h += `<div class="spin"></div>`;
@@ -3940,7 +3944,7 @@ const sc2Font = (w, px, it) => `${it ? "italic " : ""}${w} ${px}px ${SC2F}`;
 async function sc2Assets(t) {
   const big = String(t.thumb || "").replace(/(150x150|50x50)/, "500x500") || ytThumb(t.id);
   try { await Promise.all([document.fonts.load('700 64px "DhunComic"'), document.fonts.load('400 40px "DhunComic"'), document.fonts.load('700 40px "DhunComic"', "सय")]); } catch (e) {}
-  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png" : "/dhun-mark.webp?v=60")]);
+  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png?v=60" : "/dhun-mark.webp?v=60")]);
   return { art, mark };
 }
 // soft blur without ctx.filter (iOS Safari has none): shrink in steps, then scale up smoothly
@@ -4494,7 +4498,7 @@ function onbShellHTML(step) {
     <div class="onbBubs">${ONB_LANGS.map(([k, n, nat, g], i) => `<button class="onbLb z${i % 4}${onb.langs.has(k) ? " on" : ""}" data-onl="${k}" aria-pressed="${onb.langs.has(k)}" style="--g:${g};--d:${(i % 5) * -0.7}s"><span class="bub"><b>${esc(n)}</b>${nat !== n ? `<small>${esc(nat)}</small>` : ""}<em>${ONB_CHK}</em></span></button>`).join("")}</div></div>
     <div class="onbBar"><button class="onbGhost" data-onx="close">${onb.from === "settings" ? "Cancel" : "Skip"}</button><button class="onbPill" data-onx="next"><span data-onc></span>Next</button></div>`;
   return `<div class="onbGlow g2"></div>${top}<div class="onbScroll"><div class="onbHead"><h1>Apne favourite artists chuno</h1><p data-onlangs>${esc([...onb.langs].map(onbLangName).join(" · "))}</p></div>
-    <label class="onbSearch"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16a6.5 6.5 0 004.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z" fill="currentColor"/></svg><input id="onbQ" type="search" placeholder="Search artists" autocomplete="off" enterkeyhint="search" value="${esc(onb.q)}"><button data-onx="clearq" aria-label="Clear">✕</button></label>
+    <label class="onbSearch"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 109.5 16a6.5 6.5 0 004.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z" fill="currentColor"/></svg><input id="onbQ" type="search" autocapitalize="none" placeholder="Search artists" autocomplete="off" enterkeyhint="search" value="${esc(onb.q)}"><button data-onx="clearq" aria-label="Clear">✕</button></label>
     <div class="onbArtB" id="onbGrid"></div></div>
     <div class="onbBar"><button class="onbGhost" data-onx="skip">Skip</button><button class="onbPill" data-onx="done"><span data-onc></span>Done</button></div>`;
 }
@@ -5220,55 +5224,6 @@ function lsSelCenter(S) { requestAnimationFrame(() => requestAnimationFrame(() =
   const enter0 = lsEnter, paint0 = lsInPaint;
   lsEnter = function (t, el) { enter0(t, el); const S = lsIn; if (!S || S.ui.dataset.sty) return; S.ui.dataset.sty = window.LS_IN; lsSelBuild(S); lsInPaint(); lsSelAfter(S); };
   lsInPaint = function () { paint0(); const S = lsIn; if (S && S.ui.dataset.sty) lsSelPaint(S, S.sel.size); };
-/* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 46, name: "2.0.0" };
-const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
-(() => { // greeting: custom naam (Settings) > Telegram first name > Guest
-  const rawGreet = greetData;
-  greetData = function () {
-    const g = rawGreet();
-    if (g.k === "fest") return g;
-    let name = dhunMyName();
-    if (!name) { try { if (tgMe && tgMe.linked) name = realName(tgMe.first) || realName(String(tgMe.name || "").split(/\s+/)[0]); } catch (e) {} }
-    const who = String(name).split(/\s+/)[0].slice(0, 18) || "Guest";
-    return Object.assign({}, g, { title: g.title.replace(/ (\S+)$/, `, ${who} $1`) });
-  };
-})();
-(() => { // Settings inject: naam card + Check for Update card + real version tag
-  const rawSet = renderSettings;
-  renderSettings = function () {
-    rawSet();
-    const vt = view.querySelector(".verTag"); if (!vt) return;
-    const T = appLang === "en"
-      ? { nm: "Your name", ph: "Type your name…", nt: "Shown in the Good Morning / Evening greeting. Leave it empty to see \u201cGuest\u201d.", sv: "Name saved \u2705", cu: "Check for Update", now: "Current" }
-      : { nm: "Aapka naam", ph: "Apna naam likho…", nt: "Ye naam Good Morning / Evening greeting me dikhega. Khali chhoda to \u201cGuest\u201d dikhega.", sv: "Naam set ho gaya \u2705", cu: "Check for Update", now: "Abhi chal raha" };
-    const chev = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="opacity:.5"><path d="M12 4a8 8 0 017.1 4.3l-1.2-1.2a1 1 0 10-1.4 1.4l3 3a1 1 0 001.4 0l3-3a1 1 0 10-1.4-1.4l-1.1 1.1A10 10 0 0012 2a1 1 0 100 2zm0 16a8 8 0 01-7.1-4.3l1.2 1.2a1 1 0 101.4-1.4l-3-3a1 1 0 00-1.4 0l-3 3a1 1 0 101.4 1.4l1.1-1.1A10 10 0 0012 22a1 1 0 100-2z"/></svg>';
-    vt.insertAdjacentHTML("beforebegin", '<h2 data-notr>' + T.nm + '</h2><div class="setCard"><div class="nameRow"><input id="myNameIn" type="text" maxlength="24" placeholder="' + T.ph + '" value="' + esc(dhunMyName()) + '" autocomplete="name" enterkeyhint="done"></div><div class="setNote" data-notr>' + T.nt + '</div></div><h2 data-notr>App update</h2><div class="setCard"><button class="setRow" data-act="checkUpd"><span><b data-notr>' + T.cu + '</b><small data-notr>' + T.now + ': Dhun v' + DHUN_VER.name + ' \u00b7 ' + (window.DHUN_NATIVE ? "app" : "web") + '</small></span>' + chev + '</button></div>');
-    vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
-    const inp = view.querySelector("#myNameIn");
-    if (inp) inp.addEventListener("change", () => { store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
-  };
-})();
-document.addEventListener("click", e => { // Check for Update -> /api/app-version -> modal + system browser download
-  const b = e.target.closest("[data-act=checkUpd]"); if (!b) return;
-  e.preventDefault(); e.stopPropagation();
-  const small = b.querySelector("small"); if (small) small.textContent = "Checking…";
-  api("/api/app-version").then(v => {
-    if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name;
-    if (!v || !v.versionCode) return toast("Update check nahi hua \u2014 thodi der baad try karo");
-    if (v.versionCode > DHUN_VER.code) {
-      const mb = (v.size || v.bytes) ? " \u00b7 " + (Math.round((v.size || v.bytes) / 1048576 * 10) / 10) + " MB" : "";
-      const ov = document.createElement("div"); ov.id = "updOv";
-      ov.innerHTML = '<div class="updCard"><img src="/icon-192.png?v=59" alt=""><b>Dhun ' + esc(String(v.versionName || v.versionCode)) + ' ready hai \ud83c\udf89</b><small data-notr>' + esc(String(v.notes || "").slice(0, 200)) + mb + '</small><button class="updGo" data-notr>Update karo</button><button class="updLater" data-notr>Baad me</button></div>';
-      document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add("show"));
-      const bye = () => { ov.classList.remove("show"); setTimeout(() => ov.remove(), 350); };
-      ov.querySelector(".updLater").onclick = bye;
-      ov.querySelector(".updGo").onclick = () => { bye(); setTimeout(() => window.open(location.origin + "/dhun.apk"), 250); };
-    } else toast("Aap latest version pe ho \u2705");
-  }).catch(() => { if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name; toast("Update check nahi hua \u2014 thodi der baad try karo"); });
-}, true);
-try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
-
 })();
 /* ===== end lyrics select style W ===== */
 
@@ -5493,47 +5448,100 @@ function jamAutoHTML() { return `<button class="setRow jamAutoRow" data-s="jamAu
 function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); applyQualityNow(); qlRowRefresh(); }
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
-/* ===== v1.0.17 Festivals: greeting + songs/playlists rows on Home while a festival is on (calendar in festival.js) ===== */
-const fsCur = () => { try { return window.__fest && window.__fest.cur(); } catch (e) { return null; } };
-let fsData = store.get("fsHits", null), fsPl = store.get("fsPls", null), fsBusy = false;
-function fsLoad() {
-  const f = fsCur(); if (!f || fsBusy || !navigator.onLine) return;
-  const okH = fsData && fsData.k === f.key && Date.now() - fsData.at < 6 * 3600e3 && fsData.items.length;
-  const okP = fsPl && fsPl.k === f.key && Date.now() - fsPl.at < 6 * 3600e3 && fsPl.items.length;
-  if (okH && okP) return;
-  fsBusy = true; const key = f.key;
-  api("/api/svpls?q=" + encodeURIComponent(f.plQ.join("|")) + "&re=" + encodeURIComponent(f.plRe)).then(d => {
-    const p = ((d && d.playlists) || []).filter(x => x && x.id); if (!p.length) return;
-    fsPl = { k: key, at: Date.now(), items: p }; store.set("fsPls", fsPl);
-    const c = fsCur(); if (c && c.key === key && v32Home()) fsPaint();
-  }).catch(() => {});
-  Promise.all(f.songQ.map(q => api("/api/search?q=" + encodeURIComponent(q)).catch(() => null))).then(rs => {
-    const seen = new Set(), items = [];
-    for (let i = 0; i < 15; i++) for (const d of rs) { const t = d && d.items && d.items[i]; if (!t || !t.id) continue; const k = String(t.title || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "") + "|" + String(t.artist || "").toLowerCase().split(",")[0].replace(/[^a-z0-9]/g, ""); if (seen.has(k) || items.length >= 15) continue; seen.add(k); items.push(t); }
-    if (!items.length) return;
-    fsData = { k: key, at: Date.now(), items }; store.set("fsHits", fsData);
-    const c = fsCur(); if (c && c.key === key && v32Home()) fsPaint();
-  }).catch(() => {}).finally(() => { fsBusy = false; });
-}
-function fsPaint() {
-  if (!v32Home()) return; v32Rm(".fsH, .fsRow, .fsPH, .fsPRow");
-  const f = fsCur(); if (!f) return;
-  const items = (fsData && fsData.k === f.key && fsData.items) || [], pls = (fsPl && fsPl.k === f.key && fsPl.items) || [];
-  if (!items.length && !pls.length) return;
-  let h = "";
-  if (items.length) { bindList("fsHits", items);
-    h += `<h2 class="fsH">${esc(f.emoji)} ${esc(f.name)} Hits</h2><div class="car fsRow">${items.map((t, i) => `<button class="tile" data-ctx="fsHits" data-i="${i}" data-id="${esc(t.id)}"><span class="nwArt"><img loading="lazy" src="${esc(small(t.thumb) || ytThumb(t.id))}" onerror="this.onerror=null;this.src='/icon-192.png'"></span><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist || "")}</div></button>`).join("")}</div>`; }
-  if (pls.length) h += `<h2 class="fsPH">${esc(f.emoji)} ${esc(f.name)} Playlists</h2><div class="car fsPRow">${pls.map(p => `<button class="tile" data-svpl="${esc(p.id)}"><img loading="lazy" src="${esc(p.image || "/icon-192.png")}" onerror="this.onerror=null;this.src='/icon-192.png'" alt=""><div class="t1">${esc(p.title)}</div><div class="t2">${p.count ? p.count + " songs" : "Playlist"}</div></button>`).join("")}</div>`;
-  const tmp = document.createElement("div"); tmp.innerHTML = h;
-  const g = view.querySelector("[data-greet]"), a = view.querySelector("#fsStrip") || view.querySelector("h1.hrow");
-  if (g) g.after(...tmp.childNodes); else if (a) a.after(...tmp.childNodes); else view.append(...tmp.childNodes);
-}
-{ const raw = renderHome; renderHome = function () {
-  const r = raw.apply(this, arguments);
-  try { if (v32Home()) { if (fsCur()) { fsPaint(); fsLoad(); } else v32Rm(".fsH, .fsRow, .fsPH, .fsPRow"); } } catch (e) { console.warn("festival home", e); }
-  return r;
-}; }
-document.addEventListener("visibilitychange", () => { if (!document.hidden && fsCur()) fsLoad(); });
-/* ===== end Festivals ===== */
+/* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
+const DHUN_VER = { code: 46, name: "2.0.0" };
+const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
+(() => { // greeting: custom naam (Settings) > Telegram first name > Guest
+  const rawGreet = greetData;
+  greetData = function () {
+    const g = rawGreet();
+    if (g.k === "fest") return g;
+    let name = dhunMyName();
+    if (!name) { try { if (tgMe && tgMe.linked) name = realName(tgMe.first) || realName(String(tgMe.name || "").split(/\s+/)[0]); } catch (e) {} }
+    const who = String(name).split(/\s+/)[0].slice(0, 18) || "Guest";
+    return Object.assign({}, g, { title: g.title.replace(/ (\S+)$/, `, ${who} $1`) });
+  };
+})();
+(() => { // Settings inject: naam card + Check for Update card + real version tag
+  const rawSet = renderSettings;
+  renderSettings = function () {
+    rawSet();
+    const vt = view.querySelector(".verTag"); if (!vt) return;
+    const T = appLang === "en"
+      ? { nm: "Your name", ph: "Type your name…", nt: "Shown in the Good Morning / Evening greeting. Leave it empty to see \u201cGuest\u201d.", sv: "Name saved \u2705", cu: "Check for Update", now: "Current" }
+      : { nm: "Aapka naam", ph: "Apna naam likho…", nt: "Ye naam Good Morning / Evening greeting me dikhega. Khali chhoda to \u201cGuest\u201d dikhega.", sv: "Naam set ho gaya \u2705", cu: "Check for Update", now: "Abhi chal raha" };
+    const chev = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="opacity:.5"><path d="M12 4a8 8 0 017.1 4.3l-1.2-1.2a1 1 0 10-1.4 1.4l3 3a1 1 0 001.4 0l3-3a1 1 0 10-1.4-1.4l-1.1 1.1A10 10 0 0012 2a1 1 0 100 2zm0 16a8 8 0 01-7.1-4.3l1.2 1.2a1 1 0 101.4-1.4l-3-3a1 1 0 00-1.4 0l-3 3a1 1 0 101.4 1.4l1.1-1.1A10 10 0 0012 22a1 1 0 100-2z"/></svg>';
+    vt.insertAdjacentHTML("beforebegin", '<h2 data-notr>' + T.nm + '</h2><div class="setCard"><div class="nameRow"><input id="myNameIn" type="text" maxlength="24" placeholder="' + T.ph + '" value="' + esc(dhunMyName()) + '" autocomplete="name" enterkeyhint="done"></div><div class="setNote" data-notr>' + T.nt + '</div></div><h2 data-notr>App update</h2><div class="setCard"><button class="setRow" data-act="checkUpd"><span><b data-notr>' + T.cu + '</b><small data-notr>' + T.now + ': Dhun v' + DHUN_VER.name + ' \u00b7 ' + (window.DHUN_NATIVE ? "app" : "web") + '</small></span>' + chev + '</button></div>');
+    vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
+    const inp = view.querySelector("#myNameIn");
+    if (inp) inp.addEventListener("change", () => { store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
+  };
+})();
+document.addEventListener("click", e => { // Check for Update -> /api/app-version -> modal + system browser download
+  const b = e.target.closest("[data-act=checkUpd]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const small = b.querySelector("small"); if (small) small.textContent = "Checking…";
+  api("/api/app-version").then(v => {
+    if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name;
+    if (!v || !v.versionCode) return toast("Update check nahi hua \u2014 thodi der baad try karo");
+    if (v.versionCode > DHUN_VER.code) {
+      const mb = (v.size || v.bytes) ? " \u00b7 " + (Math.round((v.size || v.bytes) / 1048576 * 10) / 10) + " MB" : "";
+      const ov = document.createElement("div"); ov.id = "updOv";
+      ov.innerHTML = '<div class="updCard"><img src="/icon-192.png?v=59" alt=""><b>Dhun ' + esc(String(v.versionName || v.versionCode)) + ' ready hai \ud83c\udf89</b><small data-notr>' + esc(String(v.notes || "").slice(0, 200)) + mb + '</small><button class="updGo" data-notr>Update karo</button><button class="updLater" data-notr>Baad me</button></div>';
+      document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add("show"));
+      const bye = () => { ov.classList.remove("show"); setTimeout(() => ov.remove(), 350); };
+      ov.querySelector(".updLater").onclick = bye;
+      ov.querySelector(".updGo").onclick = () => { bye(); setTimeout(() => window.open(location.origin + "/dhun.apk"), 250); };
+    } else toast("Aap latest version pe ho \u2705");
+  }).catch(() => { if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name; toast("Update check nahi hua \u2014 thodi der baad try karo"); });
+}, true);
+try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
+
+})();
+
+// ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====
+(() => {
+  const root = document.documentElement;
+  let cur = null;
+  function apply(f) {
+    const id = f && f.id || null;
+    if (cur === id) return; // koi badlav nahi
+    cur = id;
+    window.__fest = f || null;
+    if (f) { root.style.setProperty("--acc", f.a || "#f43f5e"); root.classList.add("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", f.bg || "#000000"); }
+    else { root.style.removeProperty("--acc"); root.classList.remove("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#000000"); }
+    festSnow(!!(f && f.fx === "snow"));
+    try { document.dispatchEvent(new CustomEvent("festchange")); } catch (e) {}
+  }
+  async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); apply(j && j.fest); } catch (e) {} }
+  check();
+  setInterval(check, 30 * 60 * 1000); // har 30 min — festival shuru/hone par khud lagta/hat jata hai
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  document.addEventListener("festchange", () => { try { if (typeof curTab === "string" && curTab === "home" && !subView && typeof renderHome === "function") renderHome(); } catch (e) {} }); // card + garland turant update
+  // ---- snowfall (Christmas) — pure app ke upar, touch nahi rokta ----
+  let snowOn = false, snowRAF = 0, snowCv = null, snowCtx = null, flakes = [];
+  function festSnow(on) {
+    if (on === snowOn) return;
+    snowOn = on;
+    if (!on) { cancelAnimationFrame(snowRAF); if (snowCv) { snowCv.remove(); snowCv = null; snowCtx = null; } return; }
+    snowCv = document.createElement("canvas"); snowCv.id = "snowCv"; snowCv.setAttribute("aria-hidden", "true"); document.body.appendChild(snowCv);
+    snowCtx = snowCv.getContext("2d");
+    const fit = () => { if (!snowCv || !snowCtx) return; const d = Math.min(window.devicePixelRatio || 1, 2); snowCv.width = innerWidth * d; snowCv.height = innerHeight * d; snowCtx.setTransform(d, 0, 0, d, 0, 0); };
+    fit(); addEventListener("resize", fit);
+    flakes = Array.from({ length: 64 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 1.2 + Math.random() * 2.6, s: 0.55 + Math.random() * 1.5, d: Math.random() * Math.PI * 2, w: 0.3 + Math.random() * 0.9 }));
+    const tick = () => {
+      if (!snowOn || !snowCtx) return;
+      snowCtx.clearRect(0, 0, innerWidth, innerHeight);
+      snowCtx.fillStyle = "rgba(255,255,255,.85)";
+      for (const f of flakes) {
+        f.y += f.s; f.d += 0.008; f.x += Math.sin(f.d) * f.w;
+        if (f.y > innerHeight + 10) { f.y = -10; f.x = Math.random() * innerWidth; }
+        if (f.x > innerWidth + 10) f.x = -10; else if (f.x < -10) f.x = innerWidth + 10;
+        snowCtx.beginPath(); snowCtx.arc(f.x, f.y, f.r, 0, 6.3); snowCtx.fill();
+      }
+      snowRAF = requestAnimationFrame(tick);
+    };
+    tick();
+  }
 
 })();
