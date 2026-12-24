@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "2.3.0",
+  "versionCode": 44,
+  "versionName": "2.4.0",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "⚡ Naya fast splash — ab 2 second me khulta hai (pehle ~4s tha). Bot ka naya logo bhi update ho gaya. Update lo!",
+  "notes": "🎨 Naye icons — app, browser tab, phone home screen sab pe naya purple Dhun look. Bot ka start message bhi clean. Update lo!",
   "force": false
 }
