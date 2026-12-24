@@ -1,7 +1,7 @@
 {
-  "versionCode": 44,
-  "versionName": "2.4.0",
+  "versionCode": 45,
+  "versionName": "3.0.0",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🎨 Naye icons — app, browser tab, phone home screen sab pe naya purple Dhun look. Bot ka start message bhi clean. Update lo!",
+  "notes": "🚀 Dhun 3.0 — Good Morning me ab aapka naam (Settings me set karo, warna Guest), Settings me Check for Update button, naya matched logo. Bada upgrade!",
   "force": false
 }
