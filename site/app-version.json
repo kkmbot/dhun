@@ -1,7 +1,7 @@
 {
-  "versionCode": 47,
-  "versionName": "2.0.1",
+  "versionCode": 48,
+  "versionName": "2.0.2",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🔧 Chhote fixes: notifications ab puri tarah gayab hongi, web aur app ke button/colour bilkul same, website ka logo bhi naya tile wala. Sab sync!",
+  "notes": "🎨 Logo pakka fix: website aur app dono me ab same saaf logo, splash screen wapas purana (jo sahi tha).",
   "force": false
 }
