@@ -5446,3 +5446,35 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 })();
+
+// ===== v51: festival auto-theme + wish banner (server /api/theme chalata hai — festival khatam hote hi apne aap hat jata hai) =====
+(() => {
+  const root = document.documentElement;
+  let cur = null;
+  const bar = document.createElement("div");
+  bar.id = "festBar";
+  bar.innerHTML = `<span class="fE"></span><span class="fW"></span><button class="fX" aria-label="Close">✕</button>`;
+  const fE = bar.querySelector(".fE"), fW = bar.querySelector(".fW");
+  const clean = s => String(s || "").replace(/[<>&]/g, "");
+  bar.querySelector(".fX").addEventListener("click", () => { if (cur) { try { localStorage.setItem("festSeen:" + cur.id, "1"); } catch (e) {} bar.remove(); } });
+  function apply(f) {
+    if (!f) { // festival khatam / abhi tak nahi aaya — sab hat jata hai
+      if (cur) { root.style.removeProperty("--acc"); root.classList.remove("fest"); bar.remove(); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#000000"); cur = null; }
+      return;
+    }
+    if (cur && cur.id === f.id) return; // same festival — kuch nahi karna
+    cur = f;
+    root.style.setProperty("--acc", f.a || "#f43f5e");
+    root.classList.add("fest");
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", f.bg || "#000000");
+    bar.style.setProperty("--fA", f.a || "#f43f5e"); bar.style.setProperty("--fB", f.b || "#7c3aed");
+    fE.textContent = f.emoji || "🎉";
+    fW.innerHTML = `<b>${clean(f.name)}</b> — ${clean(f.wish)}`;
+    let seen = false; try { seen = !!localStorage.getItem("festSeen:" + f.id); } catch (e) {}
+    if (!seen && !bar.isConnected) (document.getElementById("app") || document.body).prepend(bar);
+  }
+  async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); apply(j && j.fest); } catch (e) {} }
+  check();
+  setInterval(check, 30 * 60 * 1000); // har 30 min me check — festival shuru/hone par khud lagta/hat jata hai
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+})();

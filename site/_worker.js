@@ -932,8 +932,32 @@ const APK_PATH = "dhun.apk";
 let SUPPORT_TG = "Memer_guru"; // Telegram handle shown as support contact in bot messages (env SUPPORT_TG)
 const LINKS = site => `🌐 Web app (iPhone / any phone): ${site}\n📱 Android app (offline download bhi): ${site}${APK_PATH}\n\n💬 Support: @${SUPPORT_TG}`;
 const LINK_BTNS = site => ({ parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🌐 Open Dhun", url: site }, { text: "📱 Android App", url: site + APK_PATH }], [{ text: "📢 Updates Channel", url: "https://t.me/rg_botz" }]] } });
-const WELCOME = (n, site = SITE) => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}`;
-const HELLO = (site = SITE) => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}`;
+// ---------- v51: festival auto-theme + wish (IST, auto on/off) ----------
+// Date "YYYY-MM-DD" = sirf us saal; "MM-DD" = har saal repeat. End date INCLUSIVE (IST).
+// kv "festivals" (JSON array) hone par built-in list replace ho jati hai — ops "festset" se naya festival bina redeploy add hota hai.
+const FEST_BASE = [
+  { id: "makar", name: "Makar Sankranti", emoji: "🪁", start: "01-14", end: "01-15", a: "#f59e0b", b: "#ef4444", bg: "#1a1206", wish: "Patang udane aur til-gud ke mazze — apne favourite gaano ke saath udao saal ki pehli dhun!" },
+  { id: "republic", name: "Republic Day", emoji: "🇮🇳", start: "01-26", end: "01-26", a: "#22c55e", b: "#f97316", bg: "#0a1a10", wish: "Desh ki dhun, desh ke rang — Happy Republic Day!" },
+  { id: "holi", name: "Holi", emoji: "🎨", start: "2027-03-21", end: "2027-03-23", a: "#ec4899", b: "#facc15", bg: "#22091a", wish: "Rang bhi, raag bhi — Holi ke rang me Dhun ke gaane! Happy Holi!" },
+  { id: "eidfitr", name: "Eid al-Fitr", emoji: "🌙", start: "2027-03-10", end: "2027-03-11", a: "#34d399", b: "#0ea5e9", bg: "#061a16", wish: "Eid Mubarak! Khushiyan aapke aur aapke parivaar ke saath — favourite gaano ke saath manao!" },
+  { id: "eidadha", name: "Eid al-Adha", emoji: "🕋", start: "2027-05-17", end: "2027-05-18", a: "#34d399", b: "#0ea5e9", bg: "#061a16", wish: "Eid Mubarak! Ibadat aur khushi ka ye tyohaar aapke ghar me roshni bhar de!" },
+  { id: "independence", name: "Independence Day", emoji: "🇮🇳", start: "08-15", end: "08-15", a: "#22c55e", b: "#f97316", bg: "#0a1a10", wish: "Azaadi ki dhun desh ke dil se — Happy Independence Day!" },
+  { id: "rakhi", name: "Raksha Bandhan", emoji: "🪢", start: "2027-08-17", end: "2027-08-17", a: "#f472b6", b: "#f59e0b", bg: "#1f0e1c", wish: "Bhai-behen ka pyaar, wahi purani dhun — Raksha Bandhan ki shubhkamnayein!" },
+  { id: "janmashtami", name: "Janmashtami", emoji: "🦚", start: "2027-08-24", end: "2027-08-25", a: "#818cf8", b: "#f59e0b", bg: "#0d0d26", wish: "Bansuri ki dhun me Krishna janmotsav — Happy Janmashtami!" },
+  { id: "ganesh", name: "Ganesh Chaturthi", emoji: "🐘", start: "2027-09-04", end: "2027-09-13", a: "#fb923c", b: "#f43f5e", bg: "#20130a", wish: "Ganpati Bappa Morya! Ganeshotsav ke har din Dhun ki dhun ke saath!" },
+  { id: "navratri", name: "Navratri & Dussehra", emoji: "🦁", start: "2027-10-01", end: "2027-10-10", a: "#e11d48", b: "#f59e0b", bg: "#210912", wish: "9 raat, 9 rang, har raat ek dhun — Happy Navratri! Dussehra ki shubhkamnayein!" },
+  { id: "diwali", name: "Diwali", emoji: "🪔", start: "2027-10-28", end: "2027-10-31", a: "#fbbf24", b: "#ef4444", bg: "#1c1206", wish: "Diyon ki roshni, gaano ka jhilmil mahaul — Diwali ki dher saari shubhkamnayein!" },
+  { id: "christmas", name: "Christmas", emoji: "🎄", start: "12-25", end: "12-26", a: "#22c55e", b: "#ef4444", bg: "#0a1a12", wish: "Merry Christmas! Is season me apne favourite carols aur gaane Dhun ke saath enjoy karo!" },
+  { id: "newyear", name: "New Year", emoji: "🎆", start: "12-31", end: "01-02", a: "#22d3ee", b: "#a855f7", bg: "#0a1428", wish: "Naya saal, nayi dhun — Happy New Year! Dhun ke saath celebrate karo!" },
+];
+function festIstDay(now) { const t = new Date((now || Date.now()) + 19800e3); const M = String(t.getUTCMonth() + 1).padStart(2, "0"), D = String(t.getUTCDate()).padStart(2, "0"); return { y: String(t.getUTCFullYear()), ymd: `${t.getUTCFullYear()}-${M}-${D}` }; }
+function festHit(f, day) { for (const y of [day.y, String(Number(day.y) - 1)]) { const per = v => v.length > 5 ? v : `${y}-${v}`; const s = per(f.start); let e = per(f.end); if (e < s && f.start.length <= 5 && f.end.length <= 5) e = `${Number(y) + 1}-${f.end}`; if (day.ymd >= s && day.ymd <= e) return { ...f, start: s, end: e }; } return null; }
+function festPick(list, now) { const day = festIstDay(now); for (const f of list || []) { if (!f || !f.id || !f.name || !f.start || !f.end) continue; const hit = festHit(f, day); if (hit) return hit; } return null; }
+async function festList(d) { try { const o = await kvGet(d, "festivals"); if (o) { const a = JSON.parse(o); if (Array.isArray(a) && a.length) return a; } } catch (e) {} return FEST_BASE; }
+async function festNow(env) { try { const f = festPick(await festList(await db(env)), Date.now()); return f ? { id: f.id, name: f.name, emoji: f.emoji, wish: f.wish, a: f.a, b: f.b, bg: f.bg, start: f.start, end: f.end } : null; } catch (e) { return null; } }
+const festTg = async env => { const f = await festNow(env); return f ? `\n\n${f.emoji} <b>${f.name}</b> ki shubhkamnayein! ${f.wish}` : ""; };
+const WELCOME = (n, site = SITE, fest = "") => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}${fest}`;
+const HELLO = (site = SITE, fest = "") => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}${fest}`;
 async function tgHook(env, req, ctx) {
   if (!HOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== HOOK_SECRET) return new Response("no", { status: 403 });
   const dry = HOOK_SECRET && req.headers.get("x-dhun-dry") === HOOK_SECRET ? [] : null; // test mode: replies come back in the response instead of being sent
@@ -971,7 +995,7 @@ async function tgHook(env, req, ctx) {
     if (env.MONGO) { try { const ur = await d.prepare("SELECT * FROM users WHERE code = ?").bind(st[1]).first(); if (ur) env.MONGO.upsertUser(ur); } catch (e) {} }
     const ps = await personSeen(env, d, { ...from, id: m.chat.id }, true);
     if (ps && ps.isNew) logNewUser(env, lctx, { ...from, id: m.chat.id }, "app se 🔗 Connect Telegram");
-    await say(WELCOME(from.first_name || ""), LINK_BTNS(SITE)); return done();
+    await say(WELCOME(from.first_name || "", SITE, await festTg(env)), LINK_BTNS(SITE)); return done();
   }
   const ps = await personSeen(env, d, { ...from, id: m.chat.id }, false).catch(() => null);
   if (ps && ps.isNew) logNewUser(env, lctx, { ...from, id: m.chat.id }, /^\/start/.test(text) ? "bot me ▶️ /start" : "bot me pehla message");
@@ -997,7 +1021,7 @@ async function tgHook(env, req, ctx) {
     const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(() => ({}));
     if (await previewBcast(d, m, act)) return done();
     await say("Ye message sab users ko bhejna hai? Isi message ko reply karke /broadcast likho, ya /admin → 📢 Broadcast. Saare commands: /help"); return done(); }
-  if (/^\/start/.test(text) || /^\/help/i.test(text)) await say(HELLO(SITE), LINK_BTNS(SITE));
+  if (/^\/start/.test(text) || /^\/help/i.test(text)) await say(HELLO(SITE, await festTg(env)), LINK_BTNS(SITE));
   else await say(`Songs download karne ke liye Dhun app use karo: ${SITE}`);
   return done();
 }
@@ -1048,6 +1072,15 @@ async function tgRoute(p, req, env, u, ctx) {
       if (b.op === "mongostats") return J({ ok: true, mongo: await env.MONGO.counts(), sqlite: await sqCounts() });
       if (b.op === "mongobackfill") return J({ ok: true, pushed: await env.MONGO.backfill(d) });
       return J({ ok: true, restored: await env.MONGO.restore(d) });
+    }
+    if (b.op === "fest" || b.op === "festset" || b.op === "festdel") { // festival theme list — dekho / badlo (bina redeploy)
+      const d = await db(env);
+      if (b.op === "fest") return J({ ok: true, today: festIstDay(Date.now()).ymd, now: await festNow(env), source: (await kvGet(d, "festivals")) ? "override" : "built-in", list: await festList(d) });
+      if (b.op === "festdel") { await kvSet(d, "festivals", ""); return J({ ok: true, note: "override hata diya — built-in list wapas" }); }
+      if (!Array.isArray(b.list)) return J({ ok: false, error: "list[] chahiye (fest op me format dekho)" });
+      for (const f of b.list) if (!f || !f.id || !f.name || !f.start || !f.end || !/^(\d{2}-\d{2}|\d{4}-\d{2}-\d{2})$/.test(f.start) || !/^(\d{2}-\d{2}|\d{4}-\d{2}-\d{2})$/.test(f.end)) return J({ ok: false, error: "har item me id, name, start, end (MM-DD ya YYYY-MM-DD) chahiye" });
+      await kvSet(d, "festivals", JSON.stringify(b.list));
+      return J({ ok: true, saved: b.list.length, now: await festNow(env) });
     }
     if (b.op === "oldcheck" || b.op === "olddump") { // purane deployment (tab.bot) se data recover — old WEBHOOK_SECRET chahiye
       const base = String(b.base || OLD_BASE).replace(/\/?$/, "/");
@@ -1923,6 +1956,7 @@ export default {
         out.set("access-control-allow-origin", "*"); return new Response(r.body, { status: r.status, headers: out });
       }
       if (p === "/api/where") { let ip = ""; try { ip = await (await tfetch("https://api.ipify.org", {}, 4000)).text(); } catch (e) {} return J({ colo: req.cf?.colo, country: req.cf?.country, egress: ip }); }
+      if (p === "/api/theme") { const f = await festNow(env); return J({ fest: f, today: festIstDay(Date.now()).ymd }, 200, 600); }
     } catch (e) { return J({ error: scrub(e && e.message || e) }, 500); }
     return env.ASSETS.fetch(req);
   }
