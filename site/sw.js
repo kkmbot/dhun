@@ -1,5 +1,5 @@
-const C = "dhun-v59";
-const SHELL = ["/", "/app.css?v=58", "/app.js?v=58", "/manifest.webmanifest?v=56", "/favicon.ico?v=56", "/favicon-32.png?v=56", "/icon-192.png?v=56", "/icon-512.png?v=56", "/icon-192.png", "/apple-touch-icon.png?v=56", "/logo-h2.webp?v=56", "/dhun-mark.webp?v=56", "/logo-splash.webp?v=58", "/fonts/comic-neue-400.woff2?v=56", "/fonts/comic-neue-700.woff2?v=56", "/fonts/inter-latin.woff2?v=57", "/fonts/inter-latin-ext.woff2?v=57", "/wave.svg?v=56"];
+const C = "dhun-v60";
+const SHELL = ["/", "/app.css?v=58", "/app.js?v=58", "/manifest.webmanifest?v=59", "/favicon.ico?v=59", "/favicon-32.png?v=59", "/icon-192.png?v=59", "/icon-512.png?v=59", "/icon-192.png", "/apple-touch-icon.png?v=59", "/logo-h2.webp?v=59", "/dhun-mark.webp?v=59", "/logo-splash.webp?v=58", "/fonts/comic-neue-400.woff2?v=59", "/fonts/comic-neue-700.woff2?v=59", "/fonts/inter-latin.woff2?v=57", "/fonts/inter-latin-ext.woff2?v=57", "/wave.svg?v=59"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

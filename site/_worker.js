@@ -959,12 +959,7 @@ async function festList(d) { try { const o = await kvGet(d, "festivals"); if (o)
 async function festNow(env) { try { const f = festPick(await festList(await db(env)), Date.now()); return f ? { id: f.id, name: f.name, emoji: f.emoji, wish: f.wish, a: f.a, b: f.b, bg: f.bg, title: f.title, sub: f.sub, ems: f.ems, q1: f.q1, q2: f.q2, fx: f.fx || "", start: f.start, end: f.end } : null; } catch (e) { return null; } }
 const festTg = async env => { const f = await festNow(env); return f ? `\n\n${f.emoji} <b>${f.name}</b> ki shubhkamnayein! ${f.wish}` : ""; };
 const WELCOME = (n, site = SITE, fest = "") => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}${fest}`;
-async function logoHello(chatId, caption) { // /start pe naya Dhun logo photo + welcome text (sendPhoto URL me PNG safe hai)
-  try {
-    return await tg("sendPhoto", { chat_id: String(chatId), photo: SITE + "logo-bot.png?v=57", caption: String(caption).slice(0, 1024), parse_mode: "HTML", disable_web_page_preview: true, reply_markup: LINK_BTNS(SITE).reply_markup });
-  } catch (e) { return null; }
-}
-const HELLO = (site = SITE, fest = "") => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}${fest}`;
+const HELLO = (site = SITE, fest = "") => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n${LINKS(site)}${fest}`;
 async function tgHook(env, req, ctx) {
   if (!HOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== HOOK_SECRET) return new Response("no", { status: 403 });
   const dry = HOOK_SECRET && req.headers.get("x-dhun-dry") === HOOK_SECRET ? [] : null; // test mode: replies come back in the response instead of being sent
@@ -1028,7 +1023,7 @@ async function tgHook(env, req, ctx) {
     const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(() => ({}));
     if (await previewBcast(d, m, act)) return done();
     await say("Ye message sab users ko bhejna hai? Isi message ko reply karke /broadcast likho, ya /admin → 📢 Broadcast. Saare commands: /help"); return done(); }
-  if (/^\/start/.test(text) || /^\/help/i.test(text)) { const hello = HELLO(SITE, await festTg(env)); let sent = false; if (/^\/start/.test(text) && m.chat.id > 0) sent = await logoHello(m.chat.id, hello).catch(() => null); if (!sent) await say(hello, LINK_BTNS(SITE)); }
+  if (/^\/start/.test(text) || /^\/help/i.test(text)) await say(HELLO(SITE, await festTg(env)), LINK_BTNS(SITE));
   else await say(`Songs download karne ke liye Dhun app use karo: ${SITE}`);
   return done();
 }
