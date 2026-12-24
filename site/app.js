@@ -2047,7 +2047,10 @@ const GREET_SUB = {
   night: ["Sone se pehle kuch soft sa? 🌙", "Raat, headphones aur aapke gaane 🎧", "Thoda music, thoda sukoon 🎵", "Aaj kya sunoge? 🎧"],
 };
 let greetSeq = (store.get("greetSeq", 0) + 1) % 1000; store.set("greetSeq", greetSeq);
+function festMeta() { try { return window.__fest || (typeof homeData !== "undefined" && homeData && homeData.fest) || null; } catch (e) { return null; } }
 function greetData() {
+  const F = festMeta(); // v51: festival chalu to yahi existing card wish dikhata hai (naya card nahi)
+  if (F && F.title) return { k: "fest", title: F.title, sub: F.sub, fb: F.b || "" };
   const h = new Date().getHours();
   const k = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 21 ? "evening" : "night";
   const title = { morning: "Good Morning ☀️", afternoon: "Good Afternoon 🌤️", evening: "Good Evening 🌆", night: "Good Night 🌙" }[k];
@@ -2057,7 +2060,7 @@ function greetData() {
   const subs = GREET_SUB[k];
   return { k, title: name ? title.replace(/ (\S+)$/, `, ${name} $1`) : title, sub: subs[greetSeq % subs.length] };
 }
-function greetHTML() { const g = greetData(); return `<div class="greet ${g.k}" data-greet><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
+function greetHTML() { const g = greetData(); const F = festMeta(); const gar = F && F.ems && F.ems.length ? `<div class="festGarland" data-notr>${F.ems.slice(0, 9).map(e => `<span>${e}</span>`).join("")}</div>` : ""; return `${gar}<div class="greet ${g.k}" data-greet${g.fb ? ` style="--fB:${esc(g.fb)}"` : ""}><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
 function greetPaint() { const el = view.querySelector("[data-greet]"); if (!el) return; const g = greetData(); el.className = "greet " + g.k; el.querySelector("b").textContent = g.title; el.querySelector("small").textContent = g.sub; }
 const rawRenderHomeV22 = renderHome;
 renderHome = function () {
@@ -5447,34 +5450,48 @@ window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: 
 /* ===== end v1.0.10 Auto quality ===== */
 })();
 
-// ===== v51: festival auto-theme + wish banner (server /api/theme chalata hai — festival khatam hote hi apne aap hat jata hai) =====
+// ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====
 (() => {
   const root = document.documentElement;
   let cur = null;
-  const bar = document.createElement("div");
-  bar.id = "festBar";
-  bar.innerHTML = `<span class="fE"></span><span class="fW"></span><button class="fX" aria-label="Close">✕</button>`;
-  const fE = bar.querySelector(".fE"), fW = bar.querySelector(".fW");
-  const clean = s => String(s || "").replace(/[<>&]/g, "");
-  bar.querySelector(".fX").addEventListener("click", () => { if (cur) { try { localStorage.setItem("festSeen:" + cur.id, "1"); } catch (e) {} bar.remove(); } });
   function apply(f) {
-    if (!f) { // festival khatam / abhi tak nahi aaya — sab hat jata hai
-      if (cur) { root.style.removeProperty("--acc"); root.classList.remove("fest"); bar.remove(); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#000000"); cur = null; }
-      return;
-    }
-    if (cur && cur.id === f.id) return; // same festival — kuch nahi karna
-    cur = f;
-    root.style.setProperty("--acc", f.a || "#f43f5e");
-    root.classList.add("fest");
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", f.bg || "#000000");
-    bar.style.setProperty("--fA", f.a || "#f43f5e"); bar.style.setProperty("--fB", f.b || "#7c3aed");
-    fE.textContent = f.emoji || "🎉";
-    fW.innerHTML = `<b>${clean(f.name)}</b> — ${clean(f.wish)}`;
-    let seen = false; try { seen = !!localStorage.getItem("festSeen:" + f.id); } catch (e) {}
-    if (!seen && !bar.isConnected) (document.getElementById("app") || document.body).prepend(bar);
+    const id = f && f.id || null;
+    if (cur === id) return; // koi badlav nahi
+    cur = id;
+    window.__fest = f || null;
+    if (f) { root.style.setProperty("--acc", f.a || "#f43f5e"); root.classList.add("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", f.bg || "#000000"); }
+    else { root.style.removeProperty("--acc"); root.classList.remove("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#000000"); }
+    festSnow(!!(f && f.fx === "snow"));
+    try { document.dispatchEvent(new CustomEvent("festchange")); } catch (e) {}
   }
   async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); apply(j && j.fest); } catch (e) {} }
   check();
-  setInterval(check, 30 * 60 * 1000); // har 30 min me check — festival shuru/hone par khud lagta/hat jata hai
+  setInterval(check, 30 * 60 * 1000); // har 30 min — festival shuru/hone par khud lagta/hat jata hai
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  document.addEventListener("festchange", () => { try { if (typeof curTab === "string" && curTab === "home" && !subView && typeof renderHome === "function") renderHome(); } catch (e) {} }); // card + garland turant update
+  // ---- snowfall (Christmas) — pure app ke upar, touch nahi rokta ----
+  let snowOn = false, snowRAF = 0, snowCv = null, snowCtx = null, flakes = [];
+  function festSnow(on) {
+    if (on === snowOn) return;
+    snowOn = on;
+    if (!on) { cancelAnimationFrame(snowRAF); if (snowCv) { snowCv.remove(); snowCv = null; snowCtx = null; } return; }
+    snowCv = document.createElement("canvas"); snowCv.id = "snowCv"; snowCv.setAttribute("aria-hidden", "true"); document.body.appendChild(snowCv);
+    snowCtx = snowCv.getContext("2d");
+    const fit = () => { if (!snowCv || !snowCtx) return; const d = Math.min(window.devicePixelRatio || 1, 2); snowCv.width = innerWidth * d; snowCv.height = innerHeight * d; snowCtx.setTransform(d, 0, 0, d, 0, 0); };
+    fit(); addEventListener("resize", fit);
+    flakes = Array.from({ length: 64 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 1.2 + Math.random() * 2.6, s: 0.55 + Math.random() * 1.5, d: Math.random() * Math.PI * 2, w: 0.3 + Math.random() * 0.9 }));
+    const tick = () => {
+      if (!snowOn || !snowCtx) return;
+      snowCtx.clearRect(0, 0, innerWidth, innerHeight);
+      snowCtx.fillStyle = "rgba(255,255,255,.85)";
+      for (const f of flakes) {
+        f.y += f.s; f.d += 0.008; f.x += Math.sin(f.d) * f.w;
+        if (f.y > innerHeight + 10) { f.y = -10; f.x = Math.random() * innerWidth; }
+        if (f.x > innerWidth + 10) f.x = -10; else if (f.x < -10) f.x = innerWidth + 10;
+        snowCtx.beginPath(); snowCtx.arc(f.x, f.y, f.r, 0, 6.3); snowCtx.fill();
+      }
+      snowRAF = requestAnimationFrame(tick);
+    };
+    tick();
+  }
 })();

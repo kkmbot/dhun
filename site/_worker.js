@@ -936,25 +936,25 @@ const LINK_BTNS = site => ({ parse_mode: "HTML", reply_markup: { inline_keyboard
 // Date "YYYY-MM-DD" = sirf us saal; "MM-DD" = har saal repeat. End date INCLUSIVE (IST).
 // kv "festivals" (JSON array) hone par built-in list replace ho jati hai — ops "festset" se naya festival bina redeploy add hota hai.
 const FEST_BASE = [
-  { id: "makar", name: "Makar Sankranti", emoji: "🪁", start: "01-14", end: "01-15", a: "#f59e0b", b: "#ef4444", bg: "#1a1206", wish: "Patang udane aur til-gud ke mazze — apne favourite gaano ke saath udao saal ki pehli dhun!" },
-  { id: "republic", name: "Republic Day", emoji: "🇮🇳", start: "01-26", end: "01-26", a: "#22c55e", b: "#f97316", bg: "#0a1a10", wish: "Desh ki dhun, desh ke rang — Happy Republic Day!" },
-  { id: "holi", name: "Holi", emoji: "🎨", start: "2027-03-21", end: "2027-03-23", a: "#ec4899", b: "#facc15", bg: "#22091a", wish: "Rang bhi, raag bhi — Holi ke rang me Dhun ke gaane! Happy Holi!" },
-  { id: "eidfitr", name: "Eid al-Fitr", emoji: "🌙", start: "2027-03-10", end: "2027-03-11", a: "#34d399", b: "#0ea5e9", bg: "#061a16", wish: "Eid Mubarak! Khushiyan aapke aur aapke parivaar ke saath — favourite gaano ke saath manao!" },
-  { id: "eidadha", name: "Eid al-Adha", emoji: "🕋", start: "2027-05-17", end: "2027-05-18", a: "#34d399", b: "#0ea5e9", bg: "#061a16", wish: "Eid Mubarak! Ibadat aur khushi ka ye tyohaar aapke ghar me roshni bhar de!" },
-  { id: "independence", name: "Independence Day", emoji: "🇮🇳", start: "08-15", end: "08-15", a: "#22c55e", b: "#f97316", bg: "#0a1a10", wish: "Azaadi ki dhun desh ke dil se — Happy Independence Day!" },
-  { id: "rakhi", name: "Raksha Bandhan", emoji: "🪢", start: "2027-08-17", end: "2027-08-17", a: "#f472b6", b: "#f59e0b", bg: "#1f0e1c", wish: "Bhai-behen ka pyaar, wahi purani dhun — Raksha Bandhan ki shubhkamnayein!" },
-  { id: "janmashtami", name: "Janmashtami", emoji: "🦚", start: "2027-08-24", end: "2027-08-25", a: "#818cf8", b: "#f59e0b", bg: "#0d0d26", wish: "Bansuri ki dhun me Krishna janmotsav — Happy Janmashtami!" },
-  { id: "ganesh", name: "Ganesh Chaturthi", emoji: "🐘", start: "2027-09-04", end: "2027-09-13", a: "#fb923c", b: "#f43f5e", bg: "#20130a", wish: "Ganpati Bappa Morya! Ganeshotsav ke har din Dhun ki dhun ke saath!" },
-  { id: "navratri", name: "Navratri & Dussehra", emoji: "🦁", start: "2027-10-01", end: "2027-10-10", a: "#e11d48", b: "#f59e0b", bg: "#210912", wish: "9 raat, 9 rang, har raat ek dhun — Happy Navratri! Dussehra ki shubhkamnayein!" },
-  { id: "diwali", name: "Diwali", emoji: "🪔", start: "2027-10-28", end: "2027-10-31", a: "#fbbf24", b: "#ef4444", bg: "#1c1206", wish: "Diyon ki roshni, gaano ka jhilmil mahaul — Diwali ki dher saari shubhkamnayein!" },
-  { id: "christmas", name: "Christmas", emoji: "🎄", start: "12-25", end: "12-26", a: "#22c55e", b: "#ef4444", bg: "#0a1a12", wish: "Merry Christmas! Is season me apne favourite carols aur gaane Dhun ke saath enjoy karo!" },
-  { id: "newyear", name: "New Year", emoji: "🎆", start: "12-31", end: "01-02", a: "#22d3ee", b: "#a855f7", bg: "#0a1428", wish: "Naya saal, nayi dhun — Happy New Year! Dhun ke saath celebrate karo!" },
+  { id: "makar", name: "Makar Sankranti", emoji: "🪁", start: "01-14", end: "01-15", a: "#f59e0b", b: "#ef4444", bg: "#1a1206", title: "Happy Lohri & Sankranti 🪁", sub: "Patangon ka rang, dhunon ka mela!", ems: ["🪁", "🍬", "🔥", "⭐", "🌾", "🎉", "🪁"], q1: "lohri songs", q2: "bhangra songs", wish: "Patang udane aur til-gud ke mazze — apne favourite gaano ke saath udao saal ki pehli dhun!" },
+  { id: "republic", name: "Republic Day", emoji: "🇮🇳", start: "01-26", end: "01-26", a: "#22c55e", b: "#f97316", bg: "#0a1a10", title: "Happy Republic Day 🇮🇳", sub: "Desh ki dhun, desh ke rang!", ems: ["🇮🇳", "🎺", "🥁", "⭐", "🪖", "✨", "🇮🇳"], q1: "patriotic songs hindi", q2: "desbhakti songs", wish: "Desh ki dhun, desh ke rang — Happy Republic Day!" },
+  { id: "holi", name: "Holi", emoji: "🎨", start: "2027-03-21", end: "2027-03-23", a: "#ec4899", b: "#facc15", bg: "#22091a", title: "Happy Holi 🎨", sub: "Rang bhi, raag bhi — bura na mano, Holi hai!", ems: ["🎨", "🌈", "💦", "🎈", "🥁", "🍬", "🎨"], q1: "holi songs", q2: "holi songs playlist", wish: "Rang bhi, raag bhi — Holi ke rang me Dhun ke gaane! Happy Holi!" },
+  { id: "eidfitr", name: "Eid al-Fitr", emoji: "🌙", start: "2027-03-10", end: "2027-03-11", a: "#34d399", b: "#0ea5e9", bg: "#061a16", title: "Eid Mubarak 🌙", sub: "Chaand raat ki dhun, Eid ki khushiyan!", ems: ["🌙", "⭐", "🕌", "✨", "🎊", "💫", "🌙"], q1: "eid songs", q2: "eid songs playlist", wish: "Eid Mubarak! Khushiyan aapke aur aapke parivaar ke saath — favourite gaano ke saath manao!" },
+  { id: "eidadha", name: "Eid al-Adha", emoji: "🕋", start: "2027-05-17", end: "2027-05-18", a: "#34d399", b: "#0ea5e9", bg: "#061a16", title: "Eid al-Adha Mubarak 🕋", sub: "Ibadat aur khushi ka pyara tyohaar!", ems: ["🕋", "🌙", "⭐", "✨", "🎊", "💫", "🕋"], q1: "eid songs", q2: "eid songs playlist", wish: "Eid Mubarak! Ibadat aur khushi ka ye tyohaar aapke ghar me roshni bhar de!" },
+  { id: "independence", name: "Independence Day", emoji: "🇮🇳", start: "08-15", end: "08-15", a: "#22c55e", b: "#f97316", bg: "#0a1a10", title: "Happy Independence Day 🇮🇳", sub: "Azaadi ki dhun, desh ke dil se!", ems: ["🇮🇳", "🎺", "🥁", "⭐", "🪖", "✨", "🇮🇳"], q1: "independence day songs hindi", q2: "desbhakti songs", wish: "Azaadi ki dhun desh ke dil se — Happy Independence Day!" },
+  { id: "rakhi", name: "Raksha Bandhan", emoji: "🪢", start: "2027-08-17", end: "2027-08-17", a: "#f472b6", b: "#f59e0b", bg: "#1f0e1c", title: "Happy Raksha Bandhan 🪢", sub: "Bhai-behen ka pyaar, wahi purani dhun!", ems: ["🪢", "🎀", "💖", "🍬", "🎁", "🌙", "🪢"], q1: "raksha bandhan songs", q2: "raksha bandhan songs playlist", wish: "Bhai-behen ka pyaar, wahi purani dhun — Raksha Bandhan ki shubhkamnayein!" },
+  { id: "janmashtami", name: "Janmashtami", emoji: "🦚", start: "2027-08-24", end: "2027-08-25", a: "#818cf8", b: "#f59e0b", bg: "#0d0d26", title: "Happy Janmashtami 🦚", sub: "Bansuri ki dhun me Krishna janmotsav!", ems: ["🦚", "🪈", "🐮", "🎶", "✨", "🌙", "🦚"], q1: "krishna bhajan", q2: "janmashtami songs", wish: "Bansuri ki dhun me Krishna janmotsav — Happy Janmashtami!" },
+  { id: "ganesh", name: "Ganesh Chaturthi", emoji: "🐘", start: "2027-09-04", end: "2027-09-13", a: "#fb923c", b: "#f43f5e", bg: "#20130a", title: "Ganesh Chaturthi 🐘", sub: "Ganpati Bappa Morya! Mangal murti ka swagat!", ems: ["🐘", "🌺", "🪔", "🔔", "🌼", "🍬", "🐘"], q1: "ganpati songs", q2: "ganesh aarti", wish: "Ganpati Bappa Morya! Ganeshotsav ke har din Dhun ki dhun ke saath!" },
+  { id: "navratri", name: "Navratri & Dussehra", emoji: "🦁", start: "2027-10-01", end: "2027-10-10", a: "#e11d48", b: "#f59e0b", bg: "#210912", title: "Happy Navratri 🦁", sub: "9 raat, 9 rang, har raat ek dhun — Garba time!", ems: ["🦁", "💃", "🪔", "🔥", "🌸", "🥁", "🦁"], q1: "navratri songs", q2: "garba songs", wish: "9 raat, 9 rang, har raat ek dhun — Happy Navratri! Dussehra ki shubhkamnayein!" },
+  { id: "diwali", name: "Diwali", emoji: "🪔", start: "2027-10-28", end: "2027-10-31", a: "#fbbf24", b: "#ef4444", bg: "#1c1206", title: "Happy Diwali 🪔", sub: "Diyon ki roshni, gaano ka jhilmil mahaul!", ems: ["🪔", "✨", "🎆", "🕯️", "🍬", "🎇", "🪔"], q1: "diwali songs", q2: "diwali songs playlist", wish: "Diyon ki roshni, gaano ka jhilmil mahaul — Diwali ki dher saari shubhkamnayein!" },
+  { id: "christmas", name: "Christmas", emoji: "🎄", start: "12-25", end: "12-26", a: "#22c55e", b: "#ef4444", bg: "#0a1a12", title: "Merry Christmas 🎄", sub: "Jingle bells, jingle bells! 🔔", ems: ["🎄", "⭐", "🎁", "🔔", "❄️", "🤶", "🎄"], q1: "christmas hits", q2: "christmas songs", fx: "snow", wish: "Merry Christmas! Is season me apne favourite carols aur gaane Dhun ke saath enjoy karo!" },
+  { id: "newyear", name: "New Year", emoji: "🎆", start: "12-31", end: "01-02", a: "#22d3ee", b: "#a855f7", bg: "#0a1428", title: "Happy New Year 🎆", sub: "Naya saal, nayi dhun — party time!", ems: ["🎆", "🎇", "🎉", "🥂", "⭐", "🕺", "🎆"], q1: "new year party songs", q2: "party songs playlist", wish: "Naya saal, nayi dhun — Happy New Year! Dhun ke saath celebrate karo!" },
 ];
 function festIstDay(now) { const t = new Date((now || Date.now()) + 19800e3); const M = String(t.getUTCMonth() + 1).padStart(2, "0"), D = String(t.getUTCDate()).padStart(2, "0"); return { y: String(t.getUTCFullYear()), ymd: `${t.getUTCFullYear()}-${M}-${D}` }; }
 function festHit(f, day) { for (const y of [day.y, String(Number(day.y) - 1)]) { const per = v => v.length > 5 ? v : `${y}-${v}`; const s = per(f.start); let e = per(f.end); if (e < s && f.start.length <= 5 && f.end.length <= 5) e = `${Number(y) + 1}-${f.end}`; if (day.ymd >= s && day.ymd <= e) return { ...f, start: s, end: e }; } return null; }
 function festPick(list, now) { const day = festIstDay(now); for (const f of list || []) { if (!f || !f.id || !f.name || !f.start || !f.end) continue; const hit = festHit(f, day); if (hit) return hit; } return null; }
 async function festList(d) { try { const o = await kvGet(d, "festivals"); if (o) { const a = JSON.parse(o); if (Array.isArray(a) && a.length) return a; } } catch (e) {} return FEST_BASE; }
-async function festNow(env) { try { const f = festPick(await festList(await db(env)), Date.now()); return f ? { id: f.id, name: f.name, emoji: f.emoji, wish: f.wish, a: f.a, b: f.b, bg: f.bg, start: f.start, end: f.end } : null; } catch (e) { return null; } }
+async function festNow(env) { try { const f = festPick(await festList(await db(env)), Date.now()); return f ? { id: f.id, name: f.name, emoji: f.emoji, wish: f.wish, a: f.a, b: f.b, bg: f.bg, title: f.title, sub: f.sub, ems: f.ems, q1: f.q1, q2: f.q2, fx: f.fx || "", start: f.start, end: f.end } : null; } catch (e) { return null; } }
 const festTg = async env => { const f = await festNow(env); return f ? `\n\n${f.emoji} <b>${f.name}</b> ki shubhkamnayein! ${f.wish}` : ""; };
 const WELCOME = (n, site = SITE, fest = "") => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}${fest}`;
 const HELLO = (site = SITE, fest = "") => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}${fest}`;
@@ -1935,11 +1935,26 @@ export default {
       }
       if (p === "/api/home") {
         const hc = (u.searchParams.get("c") || "").trim(); // linked users get their own shelves
-        if (hc) { try { const ps = await userShelves(env, ctx, hc); if (ps) return J(ps, 200, 0); } catch (e) {} }
-        const shelves = await Promise.all(SHELVES.map(async ([title, how, query]) => {
-          try { const items = how === "trending" ? await svTrending() : how === "pl" ? await svPlaylistByQuery(query) : await svSearch(query, 25); return { title, query: query || "trending hindi songs", items: items.slice(0, 20) }; } catch (e) { return { title, query, items: [] }; }
-        }));
-        return J({ shelves: shelves.filter(s => s.items.length) }, 200, 10800);
+        let out = null;
+        if (hc) { try { out = await userShelves(env, ctx, hc); } catch (e) {} }
+        if (!out || !out.shelves) {
+          const shelves = await Promise.all(SHELVES.map(async ([title, how, query]) => {
+            try { const items = how === "trending" ? await svTrending() : how === "pl" ? await svPlaylistByQuery(query) : await svSearch(query, 25); return { title, query: query || "trending hindi songs", items: items.slice(0, 20) }; } catch (e) { return { title, query, items: [] }; }
+          }));
+          out = { shelves: shelves.filter(s => s.items.length) };
+        }
+        let fcache = 10800;
+        try { const fest = await festNow(env); // festival chalu — Hits/Playlists shelves sabse upar + greet card ke liye fest meta
+          if (fest) {
+            const fsh = [];
+            if (fest.q1) { try { const items = await svSearch(fest.q1, 20); if (items && items.length) fsh.push({ title: `${fest.emoji || ""} ${fest.name} Hits`.trim(), query: fest.q1, items: items.slice(0, 20) }); } catch (e) {} }
+            if (fest.q2) { try { const items = await svPlaylistByQuery(fest.q2); if (items && items.length) fsh.push({ title: `${fest.emoji || ""} ${fest.name} Playlists`.trim(), query: fest.q2, items: items.slice(0, 12) }); } catch (e) {} }
+            if (fsh.length) out.shelves = [...fsh, ...out.shelves];
+            out.fest = { id: fest.id, title: fest.title, sub: fest.sub, ems: fest.ems, a: fest.a, b: fest.b, bg: fest.bg };
+            fcache = 1800; // festival aane/jane pe jaldi refresh
+          }
+        } catch (e) {}
+        return J(out, 200, fcache);
       }
       if (p === "/api/sources") {
         if (!/^[\w-]{11}$/.test(v)) return J({ error: "bad id" }, 400);
