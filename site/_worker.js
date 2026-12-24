@@ -931,8 +931,8 @@ async function resumeBroadcast(env, ctx) {
 }
 const APK_PATH = "dhun.apk";
 let SUPPORT_TG = "Memer_guru"; // Telegram handle shown as support contact in bot messages (env SUPPORT_TG)
-const LINKS = site => `🌐 Web app (iPhone / any phone): ${site}\n📱 Android app (offline download bhi): ${site}${APK_PATH}\n\n💬 Support: @${SUPPORT_TG}`;
-const LINK_BTNS = site => ({ parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "🌐 Open Dhun", url: site }, { text: "📱 Android App", url: site + APK_PATH }], [{ text: "📢 Updates Channel", url: "https://t.me/rg_botz" }]] } });
+const LINKS = site => `📱 Android app (offline download bhi): ${site}${APK_PATH}\n🌐 Web app (iPhone / any phone): ${site}\n\n💬 Support: @${SUPPORT_TG}`;
+const LINK_BTNS = site => ({ parse_mode: "HTML", reply_markup: { inline_keyboard: [[{ text: "📱 Download App (APK)", url: site + APK_PATH }, { text: "🌐 Open Dhun", url: site }], [{ text: "📢 Updates Channel", url: "https://t.me/rg_botz" }]] } });
 // ---------- v51: festival auto-theme + wish (IST, auto on/off) ----------
 // Date "YYYY-MM-DD" = sirf us saal; "MM-DD" = har saal repeat. End date INCLUSIVE (IST).
 // kv "festivals" (JSON array) hone par built-in list replace ho jati hai — ops "festset" se naya festival bina redeploy add hota hai.

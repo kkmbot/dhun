@@ -991,7 +991,7 @@ if ("mediaSession" in navigator) {
 if (queue[qi]) { updateMeta(queue[qi]); syncPlay(); renderQueue(); }
 syncModes();
 window.addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
-(function(){const s=document.getElementById("splash");if(!s)return;setTimeout(function(){s.classList.add("out");setTimeout(function(){s.remove()},750)},3400);})(); // v57: pure-CSS animated splash (rings + arc + chrome logo + loader + wave), 3.4s then .7s fade; GIF splash removed
+(function(){const s=document.getElementById("splash");if(!s)return;setTimeout(function(){s.classList.add("done");setTimeout(function(){s.remove()},500)},1800);})(); // v58: uploaded splash design — 1.8s auto-hide + .45s fade (pehle 3.4s tha)
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 // iOS: hide bottom bars while the keyboard is open (visualViewport)
 if (window.visualViewport) { const setKB = () => document.body.classList.toggle("kbOpen", visualViewport.height < innerHeight - 120); visualViewport.addEventListener("resize", setKB); setKB(); }
