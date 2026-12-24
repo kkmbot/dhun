@@ -217,7 +217,7 @@ function dlInfoHTML() {
 }
 function segHTML(k, opts) { return `<div class="seg">${opts.map(v => `<button data-act="q" data-k="${k}" data-v="${v}" class="${cfg[k] === v ? "on" : ""}">${QNAME[v]}<small>${v}</small></button>`).join("")}</div>`; }
 function footHTML() {
-  return `<div class="dhunFoot"><img src="/dhun-mark.webp?v=59" alt="Dhun" width="30" height="30"><div class="f0">Created with</div><div class="f1">Support &amp; Love</div><div class="sig">Mavi💖</div><a class="contactPill" href="https://t.me/Memer_guru" target="_blank" rel="noopener">${TGICON}<span>Contact us</span></a></div>`;
+  return `<div class="dhunFoot"><img src="/dhun-mark.webp?v=60" alt="Dhun" width="30" height="30"><div class="f0">Created with</div><div class="f1">Support &amp; Love</div><div class="sig">Mavi💖</div><a class="contactPill" href="https://t.me/Memer_guru" target="_blank" rel="noopener">${TGICON}<span>Contact us</span></a></div>`;
 }
 function renderSettings() {
   const auto = autoNet(), c = conn(), cell = netKind() === "cell";
@@ -400,7 +400,7 @@ async function tgConnectSheet(why) {
   if (!tgCode) { try { const r = await post("/api/tg/new"); if (!r.code) throw 0; tgCode = r.code; tgBot = r.bot || tgBot; store.set("tgCode", tgCode); syncInit = false; store.set("syncInit", false); } catch (e) { return toast("Couldn't reach the server, try again"); } }
   const link = `https://t.me/${tgBot}?start=${tgCode}`;
   await new Promise(r => setTimeout(r, 60));
-  showSheet(`<div class="sgroup tgc"><div class="shead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=59" width="34" height="37" alt="Dhun"><span class="x">⇄</span><div class="tgLogo">${TGICON}</div></div><div><div class="t1">Connect Telegram</div><div class="sub">${esc(why || "Your own account: likes, playlists & history saved on any phone. Downloads go to your Telegram, not phone storage")}</div></div></div>
+  showSheet(`<div class="sgroup tgc"><div class="shead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=60" width="34" height="37" alt="Dhun"><span class="x">⇄</span><div class="tgLogo">${TGICON}</div></div><div><div class="t1">Connect Telegram</div><div class="sub">${esc(why || "Your own account: likes, playlists & history saved on any phone. Downloads go to your Telegram, not phone storage")}</div></div></div>
     <div class="tgSteps">1. Tap <b>Open Telegram</b><br>2. Tap <b>Start</b> in the bot chat<br>3. Come back here — your library syncs and downloads start on their own</div>
     <a class="tgBtn" href="${esc(link)}" target="_blank" rel="noopener">${TGICON}Open Telegram</a>
     <button data-s="check">I've tapped Start ✓</button></div>`, { check: async () => { const ok = await tgRefresh(); if (ok) tgLinked(); else setTimeout(() => tgConnectSheet("Not connected yet — open Telegram and tap Start"), 60); } });
@@ -528,11 +528,11 @@ function tgNames(m) { m = m || {}; const first = realName(m.first) || realName(S
 function acctHTML(compact) {
   if (!tgMe.linked) return compact
     ? `<div class="acct off"><div class="acctTxt"><b>Sign in with Telegram</b><small>Save your likes & playlists to your own account, get them back on any phone</small></div><button data-act="acctConnect" class="tgB">${TGICON}Connect</button></div>`
-    : `<div class="setCard acctCard"><div class="acctHead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=59" width="34" height="37" alt="Dhun"><div class="tgLogo">${TGICON}</div></div><div><b>Not signed in</b><small>Connect Telegram to get your own account: likes, playlists, recently played and downloads are saved to it and come back on any phone.</small></div></div><div class="btnRow" style="padding:12px 0 2px;margin:0"><button data-act="acctConnect" class="tgB">${TGICON}Connect Telegram</button></div><div class="setNote">Until you connect, everything stays only on this phone.</div></div>`;
+    : `<div class="setCard acctCard"><div class="acctHead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=60" width="34" height="37" alt="Dhun"><div class="tgLogo">${TGICON}</div></div><div><b>Not signed in</b><small>Connect Telegram to get your own account: likes, playlists, recently played and downloads are saved to it and come back on any phone.</small></div></div><div class="btnRow" style="padding:12px 0 2px;margin:0"><button data-act="acctConnect" class="tgB">${TGICON}Connect Telegram</button></div><div class="setNote">Until you connect, everything stays only on this phone.</div></div>`;
   const nm = tgNames(tgMe), who = esc(nm.first), handle = tgMe.username ? "@" + esc(tgMe.username) : (tgMe.uid ? "ID " + esc(tgMe.uid) : "");
   const st = syncBusy ? "Syncing…" : Object.keys(syncDirty).length ? (syncErr === "offline" ? "Offline, will sync later" : "Saving…") : syncAt ? `Synced ${ago(syncAt)}` : "Syncing…";
   if (compact) return `<button class="acct on" data-act="settings"><div class="acctTxt"><b>☁️ ${who}${handle ? ` <span class="acctAt">${handle}</span>` : ""}</b><small>${st} · ${liked.length} liked · ${playlists.length} playlist${playlists.length === 1 ? "" : "s"}</small></div></button>`;
-  return `<div class="setCard acctCard"><div class="acctHead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=59" width="34" height="37" alt="Dhun"><div class="tgLogo">${TGICON}</div></div><div><b>${who}</b><small>${handle ? handle + " · " : ""}Signed in with Telegram ✅</small></div></div>
+  return `<div class="setCard acctCard"><div class="acctHead"><div class="tgPair"><img class="dm" src="/dhun-mark.webp?v=60" width="34" height="37" alt="Dhun"><div class="tgLogo">${TGICON}</div></div><div><b>${who}</b><small>${handle ? handle + " · " : ""}Signed in with Telegram ✅</small></div></div>
     <div class="setNote">☁️ ${st}<br>Your likes (${liked.length}), playlists (${playlists.length}), recently played and Telegram downloads (${Object.keys(dlIdx).length}) are saved to your account. Connect Telegram on any other phone to get them back.</div>
     <div class="btnRow" style="padding:10px 0 2px;margin:0"><button data-act="syncNow">Sync now</button><button data-act="tgOff" style="color:#ff453a">Log out</button></div></div>`;
 }
@@ -1263,7 +1263,7 @@ async function recapShare() { // v2.0: glass card — same style as song share c
   const top = r.topSongs[0] || null;
   let art = null, mark = null, col = [58, 26, 62];
   try { const a = await sc2Assets(top || {}); art = a.art; mark = a.mark; if (art) col = sc2Deep(sc2Color(art, [58, 26, 62]), 110); } catch (e) {}
-  if (!mark) { try { mark = await scLoadImg("/dhun-mark.webp?v=59"); } catch (e) {} }
+  if (!mark) { try { mark = await scLoadImg("/dhun-mark.webp?v=60"); } catch (e) {} }
   x.fillStyle = sc2Rgb(sc2Deep(col, 40)); x.fillRect(0, 0, W, H);
   if (art) { try { x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(sc2Blur(art, W, H, 0.7), -60, -60, W + 120, H + 120); } catch (e) {} }
   let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(8,5,12,.28)"); g.addColorStop(0.5, "rgba(8,5,12,.42)"); g.addColorStop(1, "rgba(8,5,12,.72)"); x.fillStyle = g; x.fillRect(0, 0, W, H);
@@ -3940,7 +3940,7 @@ const sc2Font = (w, px, it) => `${it ? "italic " : ""}${w} ${px}px ${SC2F}`;
 async function sc2Assets(t) {
   const big = String(t.thumb || "").replace(/(150x150|50x50)/, "500x500") || ytThumb(t.id);
   try { await Promise.all([document.fonts.load('700 64px "DhunComic"'), document.fonts.load('400 40px "DhunComic"'), document.fonts.load('700 40px "DhunComic"', "सय")]); } catch (e) {}
-  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png" : "/dhun-mark.webp?v=59")]);
+  const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png" : "/dhun-mark.webp?v=60")]);
   return { art, mark };
 }
 // soft blur without ctx.filter (iOS Safari has none): shrink in steps, then scale up smoothly
@@ -5220,6 +5220,55 @@ function lsSelCenter(S) { requestAnimationFrame(() => requestAnimationFrame(() =
   const enter0 = lsEnter, paint0 = lsInPaint;
   lsEnter = function (t, el) { enter0(t, el); const S = lsIn; if (!S || S.ui.dataset.sty) return; S.ui.dataset.sty = window.LS_IN; lsSelBuild(S); lsInPaint(); lsSelAfter(S); };
   lsInPaint = function () { paint0(); const S = lsIn; if (S && S.ui.dataset.sty) lsSelPaint(S, S.sel.size); };
+/* ===== v45 (Dhun 3.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
+const DHUN_VER = { code: 45, name: "3.0.0" };
+const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
+(() => { // greeting: custom naam (Settings) > Telegram first name > Guest
+  const rawGreet = greetData;
+  greetData = function () {
+    const g = rawGreet();
+    if (g.k === "fest") return g;
+    let name = dhunMyName();
+    if (!name) { try { if (tgMe && tgMe.linked) name = realName(tgMe.first) || realName(String(tgMe.name || "").split(/\s+/)[0]); } catch (e) {} }
+    const who = String(name).split(/\s+/)[0].slice(0, 18) || "Guest";
+    return Object.assign({}, g, { title: g.title.replace(/ (\S+)$/, `, ${who} $1`) });
+  };
+})();
+(() => { // Settings inject: naam card + Check for Update card + real version tag
+  const rawSet = renderSettings;
+  renderSettings = function () {
+    rawSet();
+    const vt = view.querySelector(".verTag"); if (!vt) return;
+    const T = appLang === "en"
+      ? { nm: "Your name", ph: "Type your name…", nt: "Shown in the Good Morning / Evening greeting. Leave it empty to see \u201cGuest\u201d.", sv: "Name saved \u2705", cu: "Check for Update", now: "Current" }
+      : { nm: "Aapka naam", ph: "Apna naam likho…", nt: "Ye naam Good Morning / Evening greeting me dikhega. Khali chhoda to \u201cGuest\u201d dikhega.", sv: "Naam set ho gaya \u2705", cu: "Check for Update", now: "Abhi chal raha" };
+    const chev = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="opacity:.5"><path d="M12 4a8 8 0 017.1 4.3l-1.2-1.2a1 1 0 10-1.4 1.4l3 3a1 1 0 001.4 0l3-3a1 1 0 10-1.4-1.4l-1.1 1.1A10 10 0 0012 2a1 1 0 100 2zm0 16a8 8 0 01-7.1-4.3l1.2 1.2a1 1 0 101.4-1.4l-3-3a1 1 0 00-1.4 0l-3 3a1 1 0 101.4 1.4l1.1-1.1A10 10 0 0012 22a1 1 0 100-2z"/></svg>';
+    vt.insertAdjacentHTML("beforebegin", '<h2 data-notr>' + T.nm + '</h2><div class="setCard"><div class="nameRow"><input id="myNameIn" type="text" maxlength="24" placeholder="' + T.ph + '" value="' + esc(dhunMyName()) + '" autocomplete="name" enterkeyhint="done"></div><div class="setNote" data-notr>' + T.nt + '</div></div><h2 data-notr>App update</h2><div class="setCard"><button class="setRow" data-act="checkUpd"><span><b data-notr>' + T.cu + '</b><small data-notr>' + T.now + ': Dhun v' + DHUN_VER.name + ' \u00b7 ' + (window.DHUN_NATIVE ? "app" : "web") + '</small></span>' + chev + '</button></div>');
+    vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
+    const inp = view.querySelector("#myNameIn");
+    if (inp) inp.addEventListener("change", () => { store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
+  };
+})();
+document.addEventListener("click", e => { // Check for Update -> /api/app-version -> modal + system browser download
+  const b = e.target.closest("[data-act=checkUpd]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const small = b.querySelector("small"); if (small) small.textContent = "Checking…";
+  api("/api/app-version").then(v => {
+    if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name;
+    if (!v || !v.versionCode) return toast("Update check nahi hua \u2014 thodi der baad try karo");
+    if (v.versionCode > DHUN_VER.code) {
+      const mb = (v.size || v.bytes) ? " \u00b7 " + (Math.round((v.size || v.bytes) / 1048576 * 10) / 10) + " MB" : "";
+      const ov = document.createElement("div"); ov.id = "updOv";
+      ov.innerHTML = '<div class="updCard"><img src="/icon-192.png?v=59" alt=""><b>Dhun ' + esc(String(v.versionName || v.versionCode)) + ' ready hai \ud83c\udf89</b><small data-notr>' + esc(String(v.notes || "").slice(0, 200)) + mb + '</small><button class="updGo" data-notr>Update karo</button><button class="updLater" data-notr>Baad me</button></div>';
+      document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add("show"));
+      const bye = () => { ov.classList.remove("show"); setTimeout(() => ov.remove(), 350); };
+      ov.querySelector(".updLater").onclick = bye;
+      ov.querySelector(".updGo").onclick = () => { bye(); setTimeout(() => window.open(location.origin + "/dhun.apk"), 250); };
+    } else toast("Aap latest version pe ho \u2705");
+  }).catch(() => { if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name; toast("Update check nahi hua \u2014 thodi der baad try karo"); });
+}, true);
+try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
+
 })();
 /* ===== end lyrics select style W ===== */
 
@@ -5486,4 +5535,5 @@ function fsPaint() {
 }; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && fsCur()) fsLoad(); });
 /* ===== end Festivals ===== */
+
 })();
