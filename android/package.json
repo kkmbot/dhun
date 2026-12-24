@@ -4,8 +4,7 @@
   "private": true,
   "description": "Dhun music player - Android app (Capacitor)",
   "scripts": {
-    "build:web": "node scripts/build-web.mjs",
-    "sync": "npm run build:web && npx cap sync android"
+    "sync": "npx cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",

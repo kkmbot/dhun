@@ -749,7 +749,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – Dhun App 2.0 ka APK isi chat me bhejo\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
@@ -850,7 +850,7 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/help") return say(ADMIN_HELP);
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
-  if (cmd === "/app" || cmd === "/apk") { const r = await apkSend(env, "🚀 Dhun App 2.0 — cinematic splash, naya purple brand (Sora), festivals + desktop support. Install karo! (Purani 2.0 installed hai to pehle uninstall karna padega — naya signing.)"); return say(r && (r.ok || r.message_id) ? "📲 App 2.0 bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
+  if (cmd === "/app" || cmd === "/apk") { const r = await apkSend(env, "🚀 Latest Dhun app — iOS-style fonts, naya animated splash, Settings logo fix. Purani app ke UPAR hi install karo (update popup se bhi aa sakta hai) — uninstall ki zaroorat nahi."); return say(r && (r.ok || r.message_id) ? "📲 App 2.0 bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
   if (cmd === "/users") { const u = await adminUsers(d, text.split(/\s+/)[1] || 1); return say(u.text, u.pages > 1 ? { reply_markup: usersKb(u.page, u.pages) } : undefined); }
   const nRecip = async () => ((await d.prepare(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`).first()) || {}).n || 0;
   if (cmd === "/broadcast") {
@@ -959,6 +959,11 @@ async function festList(d) { try { const o = await kvGet(d, "festivals"); if (o)
 async function festNow(env) { try { const f = festPick(await festList(await db(env)), Date.now()); return f ? { id: f.id, name: f.name, emoji: f.emoji, wish: f.wish, a: f.a, b: f.b, bg: f.bg, title: f.title, sub: f.sub, ems: f.ems, q1: f.q1, q2: f.q2, fx: f.fx || "", start: f.start, end: f.end } : null; } catch (e) { return null; } }
 const festTg = async env => { const f = await festNow(env); return f ? `\n\n${f.emoji} <b>${f.name}</b> ki shubhkamnayein! ${f.wish}` : ""; };
 const WELCOME = (n, site = SITE, fest = "") => `Namaste..! 🎶 <b>Dhun connected</b> ✅\n\nAb app me jo bhi song <b>Download</b> karoge, wo yahin is chat me aa jayega. Phone storage use nahi hoga, Telegram me safe rahega.\n\nAapke liked songs, playlists aur history bhi aapke account me save rahenge — kisi bhi phone pe connect karo, sab wapas aa jayega.\n\n${LINKS(site)}${fest}`;
+async function logoHello(chatId, caption) { // /start pe naya Dhun logo photo + welcome text (sendPhoto URL me PNG safe hai)
+  try {
+    return await tg("sendPhoto", { chat_id: String(chatId), photo: SITE + "logo-bot.png?v=57", caption: String(caption).slice(0, 1024), parse_mode: "HTML", disable_web_page_preview: true, reply_markup: LINK_BTNS(SITE).reply_markup });
+  } catch (e) { return null; }
+}
 const HELLO = (site = SITE, fest = "") => `Namaste..! 🎶 Main <b>Dhun</b> ka bot hoon.\n\nSongs yahan paane ke liye Dhun app kholo → Library → "Connect Telegram".\n\n💾 Purana data (likes, playlists) wapas lane ke liye: /import\n\n${LINKS(site)}${fest}`;
 async function tgHook(env, req, ctx) {
   if (!HOOK_SECRET || req.headers.get("x-telegram-bot-api-secret-token") !== HOOK_SECRET) return new Response("no", { status: 403 });
@@ -1023,7 +1028,7 @@ async function tgHook(env, req, ctx) {
     const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(() => ({}));
     if (await previewBcast(d, m, act)) return done();
     await say("Ye message sab users ko bhejna hai? Isi message ko reply karke /broadcast likho, ya /admin → 📢 Broadcast. Saare commands: /help"); return done(); }
-  if (/^\/start/.test(text) || /^\/help/i.test(text)) await say(HELLO(SITE, await festTg(env)), LINK_BTNS(SITE));
+  if (/^\/start/.test(text) || /^\/help/i.test(text)) { const hello = HELLO(SITE, await festTg(env)); let sent = false; if (/^\/start/.test(text) && m.chat.id > 0) sent = await logoHello(m.chat.id, hello).catch(() => null); if (!sent) await say(hello, LINK_BTNS(SITE)); }
   else await say(`Songs download karne ke liye Dhun app use karo: ${SITE}`);
   return done();
 }
