@@ -3,7 +3,7 @@
   "appName": "Dhun",
   "webDir": "web",
   "android": {
-    "backgroundColor": "#000000"
+    "backgroundColor": "#08070d"
   },
   "server": {
     "androidScheme": "https"
