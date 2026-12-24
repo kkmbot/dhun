@@ -991,7 +991,7 @@ if ("mediaSession" in navigator) {
 if (queue[qi]) { updateMeta(queue[qi]); syncPlay(); renderQueue(); }
 syncModes();
 window.addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
-(function(){const s=document.getElementById("splash");if(!s)return;const hide=()=>{s.classList.add("out");setTimeout(()=>s.remove(),400)};setTimeout(hide,650);})();
+(function(){const s=document.getElementById("splash");if(!s)return;const bg=s.querySelector(".spBg"),end=s.querySelector(".spEnd");const hide=()=>{s.classList.add("out");setTimeout(()=>s.remove(),600)};let swapT=setTimeout(hide,4000),hideT;const arm=()=>{clearTimeout(swapT);swapT=setTimeout(()=>{if(end)end.classList.add("on")},2280);hideT=setTimeout(hide,2650)};if(bg.complete)arm();else bg.addEventListener("load",arm,{once:true});bg.addEventListener("error",()=>{clearTimeout(swapT);if(end)end.classList.add("on");hideT=setTimeout(hide,1400)},{once:true});})(); // v53: GIF 2.34s reveal (load se clock) → 2.28s final-frame swap → 2.65s fade; gif fail ho to static end screen fallback
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 // iOS: hide bottom bars while the keyboard is open (visualViewport)
 if (window.visualViewport) { const setKB = () => document.body.classList.toggle("kbOpen", visualViewport.height < innerHeight - 120); visualViewport.addEventListener("resize", setKB); setKB(); }

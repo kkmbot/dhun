@@ -213,11 +213,15 @@ h1.hrow{display:flex;align-items:center;justify-content:space-between}
 .acctHead{display:flex;align-items:center;gap:12px;padding:4px 2px 8px}.acctHead b{display:block;font-size:17px}.acctHead small{display:block;color:var(--sub);font-size:13px;line-height:1.4;margin-top:2px}
 .acctCard .btnRow button{flex:1}
 
-/* brand (v8) */
-#splash{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .35s ease}
-#splash img{width:92px;height:auto;animation:splashIn .6s ease both}
+/* splash v53 — cinematic reveal: animated brand GIF (2.34s, play-once) → seamless final frame → fade to app */
+#splash{position:fixed;inset:0;z-index:9999;background:#070510;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:opacity .55s ease}
 #splash.out{opacity:0;pointer-events:none}
-@keyframes splashIn{from{opacity:0;transform:scale(.88)}to{opacity:1;transform:none}}
+#splash .spBg,#splash .spEnd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#splash .spBg{opacity:0;animation:spBgIn .9s ease .05s forwards}
+#splash .spEnd{opacity:0}
+#splash .spEnd.on{opacity:1}
+@keyframes spBgIn{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#splash .spBg{animation:none;opacity:1}#splash .spEnd{display:none}}
 .brandBar{display:flex;align-items:center;padding:0 16px 2px}
 .brandBar img{height:34px;width:auto;display:block}
 .brandFoot{display:flex;flex-direction:column;align-items:center;gap:8px;margin:18px 20px 30px;color:var(--sub);font-size:13px}

@@ -1,5 +1,5 @@
-const C = "dhun-v52";
-const SHELL = ["/", "/app.css?v=52", "/app.js?v=52", "/manifest.webmanifest?v=52", "/favicon.ico?v=52", "/favicon-32.png?v=52", "/icon-192.png?v=52", "/icon-512.png?v=52", "/icon-192.png", "/apple-touch-icon.png?v=52", "/logo-h2.webp?v=52", "/dhun-mark.webp?v=52", "/fonts/comic-neue-400.woff2?v=52", "/fonts/comic-neue-700.woff2?v=52"];
+const C = "dhun-v54";
+const SHELL = ["/", "/app.css?v=54", "/app.js?v=54", "/manifest.webmanifest?v=54", "/favicon.ico?v=54", "/favicon-32.png?v=54", "/icon-192.png?v=54", "/icon-512.png?v=54", "/icon-192.png", "/apple-touch-icon.png?v=54", "/logo-h2.webp?v=54", "/dhun-mark.webp?v=54", "/splash-bg.gif?v=54", "/splash-end.webp?v=54", "/fonts/comic-neue-400.woff2?v=54", "/fonts/comic-neue-700.woff2?v=54"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
