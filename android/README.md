@@ -5,7 +5,7 @@ Dhun ka Android app. Isme UI phone ke andar hi hota hai, isliye **bina internet 
 ## Phone pe install kaise karein (APK)
 
 1. Is repo me **Releases** kholo (GitHub app ya browser me: repo page → *Releases*). Sabse upar wala (*Latest*) release kholo.
-2. Neeche **Assets** me `Dhun-v1.0.x.apk` pe tap karo. Download ho jayega.
+2. Neeche **Assets** me `Dhun-v2.x.apk` (jaise `Dhun-v2.2.0.apk`) pe tap karo. Download ho jayega.
 3. Download hone ke baad us file pe tap karo.
 4. Pehli baar Android poochega *"For your security, your phone is not allowed to install unknown apps from this source"*. Tab **Settings** dabao → **Allow from this source** on karo → wapas aao.
    (Kuch phones me: Settings → Apps → Special app access → **Install unknown apps** → jis app se download kiya (Chrome/Files/GitHub) → Allow.)
@@ -34,5 +34,5 @@ Dhun ka Android app. Isme UI phone ke andar hi hota hai, isliye **bina internet 
   npx cap sync android
   cd android && ./gradlew assembleRelease
   ```
-- **GitHub Actions** (`.github/workflows/android.yml`) builds the APK on every push that touches `android/` and on *Run workflow*. It uploads it as an artifact and publishes a GitHub Release `v1.0.<n>` with the APK attached.
+- **GitHub Actions** (`.github/workflows/android.yml`) builds the APK on every push that touches `android/` and on *Run workflow*. It uploads it as an artifact and publishes a GitHub Release (tag = `android/VERSION_NAME`, e.g. `v2.2.0`) with the APK attached. Repo me sirf latest release + `site/files/dhun-app.apk` hi rakha jata hai.
 - **Signing:** release builds use the repo secrets `DHUN_KEYSTORE_BASE64`, `DHUN_KEYSTORE_PASSWORD`, `DHUN_KEY_ALIAS`, `DHUN_KEY_PASSWORD`. Keep the same keystore forever, otherwise phones can't update over the old app. Without the secrets the APK is signed with a throwaway debug key (it installs, but can't update an APK signed with a different key).
