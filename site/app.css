@@ -1,10 +1,10 @@
 @font-face{font-family:"DhunComic";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/comic-neue-400.woff2?v=13") format("woff2")}
 @font-face{font-family:"DhunComic";font-style:normal;font-weight:700;font-display:swap;src:url("/fonts/comic-neue-700.woff2?v=13") format("woff2")}
-@font-face{font-family:"Sora";font-style:normal;font-weight:100 800;font-display:swap;src:url("/fonts/sora-latin.woff2?v=55") format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122}
-@font-face{font-family:"Sora";font-style:normal;font-weight:100 800;font-display:swap;src:url("/fonts/sora-latin-ext.woff2?v=55") format("woff2");unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/inter-latin.woff2?v=57") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url("/fonts/inter-latin-ext.woff2?v=57") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{--bg:#08070d;--card:#15142b;--card2:#1e1c3a;--line:#2a2846;--txt:#fffff7;--sub:#a9a2ce;--acc:#7c4dff;--acc2:#ff80ab;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--txt);font-family:"Sora",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;overscroll-behavior:none}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",Roboto,"Segoe UI",sans-serif;overscroll-behavior:none}
 body{overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{background:none;border:0;color:inherit;font:inherit;cursor:pointer}
 input{font:inherit;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
@@ -216,18 +216,30 @@ h1.hrow{display:flex;align-items:center;justify-content:space-between}
 .acctCard .btnRow button{flex:1}
 
 /* splash v53 — cinematic reveal: animated brand GIF (2.34s, play-once) → seamless final frame → fade to app */
-#splash{position:fixed;inset:0;z-index:9999;background:#070510;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:opacity .55s ease}
-#splash.out{opacity:0;pointer-events:none}
-#splash .spBg,#splash .spEnd{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#splash .spBg{opacity:0;animation:spBgIn .9s ease .05s forwards}
-#splash .spEnd{opacity:0}
-#splash .spEnd.on{opacity:1}
-@keyframes spBgIn{to{opacity:1}}
-@media (prefers-reduced-motion:reduce){#splash .spBg{animation:none;opacity:1}#splash .spEnd{display:none}}
-/* responsive: phone portrait = cover (full-bleed), landscape/desktop = contain + vignette blend */
-#splash .spVig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 100% at 50% 50%,transparent 44%,rgba(7,5,16,.5) 72%,#070510 90%)}
-@media (orientation:landscape){#splash .spBg,#splash .spEnd{object-fit:contain}}
-@media (min-width:1024px){#splash .spBg,#splash .spEnd{object-fit:contain}}
+#splash{position:fixed;inset:0;z-index:9999;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 24px) 24px calc(env(safe-area-inset-bottom,0px) + 24px);background:radial-gradient(62vmin 62vmin at 50% 37%,rgba(124,77,255,.4),rgba(124,77,255,0) 65%),radial-gradient(38vmin 38vmin at 50% 37%,rgba(255,128,171,.15),rgba(255,128,171,0) 70%),linear-gradient(180deg,#0d0720 0%,#08070d 55%,#050409 100%);transition:opacity .7s ease,visibility .7s}
+#splash.out{opacity:0;visibility:hidden;pointer-events:none}
+#splash .ring{position:absolute;left:50%;top:37%;border:1px solid rgba(179,136,255,.2);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;animation:spRing 4.5s ease-out infinite}
+#splash .ring.r1{width:66vmin;height:66vmin}
+#splash .ring.r2{width:66vmin;height:66vmin;animation-delay:1.5s}
+#splash .ring.r3{width:66vmin;height:66vmin;animation-delay:3s}
+@keyframes spRing{0%{transform:translate(-50%,-50%) scale(.62);opacity:0}18%{opacity:.85}100%{transform:translate(-50%,-50%) scale(1.28);opacity:0}}
+#splash .arc{position:absolute;left:50%;top:37%;width:80vmin;height:80vmin;max-width:92vw;max-height:92vw;transform:translate(-50%,-50%);pointer-events:none;animation:spArc 26s linear infinite}
+@keyframes spArc{to{transform:translate(-50%,-50%) rotate(360deg)}}
+#splash .spLogo{position:relative;width:min(56vw,40vh,400px);height:auto;filter:drop-shadow(0 18px 55px rgba(124,77,255,.45));animation:spLogoIn 1.25s cubic-bezier(.22,1,.36,1) both,spFloat 5s ease-in-out 1.4s infinite alternate}
+@keyframes spLogoIn{from{opacity:0;transform:scale(.82) translateY(18px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes spFloat{from{transform:translateY(0)}to{transform:translateY(-10px)}}
+#splash .spBrand{position:relative;text-align:center;color:#fff;margin-top:min(4.5vh,36px);animation:spRise 1s .5s cubic-bezier(.22,1,.36,1) both}
+@keyframes spRise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+#splash .spBrand h1{font-size:clamp(30px,min(10vw,7vh),56px);font-weight:600;letter-spacing:.42em;text-indent:.42em;line-height:1.1}
+#splash .spBrand p{margin-top:14px;font-size:clamp(10px,min(3vw,2vh),13px);font-weight:300;letter-spacing:.52em;text-indent:.52em;color:#e8e2f5}
+#splash .spLoad{position:relative;margin-top:min(7vh,56px);width:min(56vw,300px);height:2px;border-radius:2px;background:rgba(255,255,255,.13);overflow:hidden;animation:spRise 1s .8s cubic-bezier(.22,1,.36,1) both}
+#splash .spLoad i{display:block;height:100%;width:100%;border-radius:2px;transform-origin:left;background:linear-gradient(90deg,#7c4dff,#b388ff,#ff80ab);box-shadow:0 0 14px rgba(255,128,171,.8);animation:spFill 2.4s cubic-bezier(.65,0,.35,1) .7s both}
+@keyframes spFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+#splash .spWave{position:absolute;left:-10%;right:-10%;bottom:-6px;width:120%;height:min(16vh,150px);pointer-events:none;opacity:.85;animation:spDrift 9s ease-in-out infinite alternate}
+@keyframes spDrift{from{transform:translateX(-1.5%)}to{transform:translateX(1.5%)}}
+@media (max-height:520px){#splash .spLogo{width:min(30vh,220px)}#splash .spBrand{margin-top:14px}#splash .spBrand p{margin-top:8px}#splash .spLoad{margin-top:20px}#splash .ring.r1,#splash .ring.r2,#splash .ring.r3{width:78vh;height:78vh}#splash .arc{width:92vh;height:92vh}}
+@media (orientation:landscape){#splash .spLogo{width:min(34vh,260px)}}
+@media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
 .brandBar{display:flex;align-items:center;padding:0 16px 2px}
 .brandBar img{height:34px;width:auto;display:block}
 .brandFoot{display:flex;flex-direction:column;align-items:center;gap:8px;margin:18px 20px 30px;color:var(--sub);font-size:13px}
@@ -240,7 +252,7 @@ h1.hrow{display:flex;align-items:center;justify-content:space-between}
 .dhunFoot{display:flex;flex-direction:column;align-items:center;text-align:center;margin:34px 24px 26px;padding:22px 18px 20px;border-radius:18px;background:rgba(28,28,30,.5);border:.5px solid rgba(255,255,255,.06);color:var(--sub)}
 .dhunFoot img{width:30px;height:30px;object-fit:contain;opacity:.85;margin-bottom:10px}
 .dhunFoot .f1{color:#aeaeb2;font-size:13.5px;font-weight:500;letter-spacing:.2px}
-.dhunFoot .sig{margin-top:4px;color:#f2f2f7;font-size:19px;font-style:normal;font-weight:700;letter-spacing:0;font-family:"Sora",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif}
+.dhunFoot .sig{margin-top:4px;color:#f2f2f7;font-size:19px;font-style:normal;font-weight:700;letter-spacing:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",Roboto,"Segoe UI",sans-serif}
 .contactPill{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:7px 15px 7px 12px;border-radius:999px;border:1px solid rgba(124,77,255,.55);background:rgba(124,77,255,.08);color:#ff6b80;font-size:13px;font-weight:600;text-decoration:none}
 .contactPill svg{width:14px;height:14px;fill:currentColor}
 .contactPill:active{opacity:.6}
@@ -812,7 +824,7 @@ body.podOn #podB15,body.podOn #podF30,body.podOn #podMiniF,body.podOn #podRate{d
 body.podOn #npPrev,body.podOn #npNext,body.podOn #miniNext,body.podOn #npShuffle,body.podOn #npRepeat,body.podOn #npDl,body.podOn #npLike{display:none!important}
 #podB15 svg,#podF30 svg{width:40px;height:40px}
 #podMiniF svg{width:20px;height:20px}
-.podRateBtn{font-size:14px;font-weight:800;color:inherit;font-family:-apple-system,Roboto,sans-serif}
+.podRateBtn{font-size:14px;font-weight:800;color:inherit;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",Roboto,sans-serif}
 .podRateBtn.on{color:#fff}
 .qpill.podQ{pointer-events:none}
 
@@ -895,7 +907,7 @@ html.rt #view .brandBar.v25bb .gear{background:#2c2c2e;-webkit-backdrop-filter:n
   background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.22),transparent 55%),linear-gradient(140deg,var(--a),var(--b));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.28);-webkit-tap-highlight-color:transparent;transform:translateZ(0)}
 #sbody .tlA .tlCard:active{transform:scale(.97);transition:transform .12s}
-#sbody .tlA .tlL{position:absolute;left:12px;top:12px;right:12px;font-family:"Sora",-apple-system,BlinkMacSystemFont,Roboto,sans-serif;font-weight:700;font-size:16.5px;line-height:1.15;letter-spacing:-.1px;text-shadow:0 1px 6px rgba(0,0,0,.25);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;z-index:1}
+#sbody .tlA .tlL{position:absolute;left:12px;top:12px;right:12px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",Roboto,sans-serif;font-weight:700;font-size:16.5px;line-height:1.15;letter-spacing:-.1px;text-shadow:0 1px 6px rgba(0,0,0,.25);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;z-index:1}
 #sbody .tlA .tlArt{position:absolute;right:-8px;bottom:-14px;width:76px;height:76px;border-radius:8px;object-fit:cover;transform:rotate(22deg);box-shadow:-4px 6px 16px rgba(0,0,0,.45);opacity:0;transition:opacity .3s}
 #sbody .tlA .tlArt.on{opacity:1}
 
@@ -960,7 +972,7 @@ html.rt #view .brandBar.v25bb .gear{background:#2c2c2e;-webkit-backdrop-filter:n
 /* ===== v30: onboarding core ===== */
 
 /* ===== v30 (sample): onboarding CORE css (shared) — append to app.css, then ONE variant css ===== */
-.onb{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:#000;color:#fff;opacity:0;transform:translateY(16px);transition:opacity .25s ease,transform .25s ease;font-family:"Sora",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
+.onb{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:#000;color:#fff;opacity:0;transform:translateY(16px);transition:opacity .25s ease,transform .25s ease;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",Roboto,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:contain}
 .onb.in{opacity:1;transform:none}.onb.out{opacity:0;transform:translateY(16px);pointer-events:none}
 .onb button{font-family:inherit;color:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .onbScroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -1256,7 +1268,7 @@ body:has(#mini:not(.hidden)) #tabs{bottom:var(--bgBar)}
 .greet.fest{background:radial-gradient(130% 150% at 88% -10%,var(--fB,rgba(124,77,255,.4)),transparent 60%),linear-gradient(135deg,rgba(255,255,255,.07),rgba(255,255,255,.03))}
 
 /* ================= v56: Dhun 2.1 redesign — brand board system (glass + aurora wave + purple/pink gradient) ================= */
-/* palette: #08070D bg · #151428 surface · #7C4DFF primary · #B388FF lavender · #FF80AB pink · #FFF5F7 cream · type: Sora */
+/* palette: #08070D bg · #151428 surface · #7C4DFF primary · #B388FF lavender · #FF80AB pink · #FFF5F7 cream · type: SF Pro / Inter */
 :root{
   --bg:#08070d;--surf:#151428;--surf2:#1d1b36;--lav:#b388ff;--pink:#ff80ab;--cream:#fff5f7;--txt:#fff5f7;--sub:#a9a2ce;
   --card:rgba(124,77,255,.07);--card2:rgba(179,136,255,.12);--line:rgba(179,136,255,.12);
@@ -1266,7 +1278,7 @@ body:has(#mini:not(.hidden)) #tabs{bottom:var(--bgBar)}
   --glow:0 0 0 1px rgba(179,136,255,.35),0 8px 28px rgba(124,77,255,.45);
   --glsh:0 14px 40px rgba(4,2,12,.55)
 }
-html,body{background:var(--bg);color:var(--txt);font-family:"Sora",-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+html,body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Inter",Roboto,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 /* background: deep night + aurora glows + brand wave */
 #app{background:radial-gradient(110% 50% at 0% -8%,rgba(124,77,255,.28),transparent 60%),radial-gradient(80% 45% at 108% 22%,rgba(255,128,171,.16),transparent 64%),radial-gradient(110% 55% at 40% 110%,rgba(124,77,255,.18),transparent 62%),var(--bg)}
 #app::before{content:"";position:fixed;left:-10%;right:-10%;top:calc(var(--st) - 30px);height:260px;background:url("/wave.svg?v=56") center top/100% 100% no-repeat;opacity:.55;pointer-events:none;z-index:0;animation:dWave 18s ease-in-out infinite alternate}
