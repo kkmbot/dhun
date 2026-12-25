@@ -5726,22 +5726,51 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     tick();
   }
 
-// ===== v2.0.0: AutoMix animation (Apple Music style) — blend ke time Now Playing + mini player pe "AutoMix" pill, glow aur artwork crossfade =====
+// ===== AutoMix transition animation (Apple Music style) — do gaane mix hote time progress bar ke
+// neeche quality pill ki jagah shimmering "Mixing", purani artwork nayi me morph (crossfade + blur +
+// halka scale), background aur title/artist bhi smooth switch. Audio blend pehle jaisa hi hai. =====
 (function () {
   try {
-    let on = false, pill = null, mp = null, lastArt = "";
-    const mk = cls => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); d.innerHTML = '<span class="amxBars"><i></i><i></i><i></i><i></i></span><span class="amxTxt">AutoMix</span>'; return d; };
-    const tick = () => {
+    let on = false, lastArt = "", lastMini = "", lastBg = "";
+    const $id = id => document.getElementById(id);
+    const letters = () => "Mixing".split("").map((c, i) => `<span style="--i:${i}">${c}</span>`).join("");
+    function setMixing() { const b = $id("npQ"); if (b && !b.classList.contains("amxMixing")) { b.innerHTML = letters(); b.classList.add("amxMixing"); } }
+    function clearMixing() { const b = $id("npQ"); if (b && b.classList.contains("amxMixing")) { b.classList.remove("amxMixing"); if (typeof syncQ === "function") syncQ(); } }
+    function overlayArt(img, src, radius) { // purani artwork upar rakh ke fade-out — neeche nayi dikhti hai
+      if (!img || !src) return;
+      const r = img.getBoundingClientRect();
+      if (r.width < 8 || r.bottom < 0 || r.top > innerHeight) return;
+      const o = document.createElement("img");
+      o.src = src; o.alt = ""; o.className = "amxOldArt"; o.setAttribute("aria-hidden", "true");
+      o.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${radius}px`;
+      document.body.appendChild(o);
+      requestAnimationFrame(() => o.classList.add("go"));
+      setTimeout(() => o.remove(), 1900);
+    }
+    function start() {
+      document.body.classList.add("amxOn"); setMixing();
+      const np = $id("np"), art = $id("npArt");
+      if (np && np.classList.contains("open")) {
+        if (lastBg) { const bg = document.createElement("div"); bg.className = "amxBgOld"; bg.style.backgroundImage = lastBg; np.insertBefore(bg, np.firstChild); requestAnimationFrame(() => bg.classList.add("go")); setTimeout(() => bg.remove(), 2100); }
+        overlayArt(art, lastArt, 22);
+        if (art) { art.classList.remove("amxIn"); void art.offsetWidth; art.classList.add("amxIn"); }
+        const meta = document.querySelector("#np .npMeta");
+        if (meta) { meta.classList.remove("amxMetaIn"); void meta.offsetWidth; meta.classList.add("amxMetaIn"); }
+      } else overlayArt($id("miniArt"), lastMini, 10);
+    }
+    function end() { document.body.classList.remove("amxOn"); clearMixing(); }
+    setInterval(() => {
       const now = !!(typeof mixFade !== "undefined" && mixFade);
-      if (now === on) return; on = now;
-      const wrap = document.getElementById("npArtWrap"), mini = document.getElementById("mini");
-      if (on) {
-        if (wrap && (!pill || !pill.isConnected)) { pill = mk("amxPill"); wrap.appendChild(pill); }
-        const art = document.getElementById("npArt"); if (art) { art.classList.remove("amxSwap"); void art.offsetWidth; art.classList.add("amxSwap"); }
-        document.body.classList.add("amxOn");
-      } else document.body.classList.remove("amxOn");
-    };
-    setInterval(tick, 200);
+      if (now && !on) { on = true; start(); }
+      else if (!now && on) { on = false; end(); }
+      else if (now) setMixing(); // beech me syncQ() pill overwrite kar de to "Mixing" wapas
+      if (!now) { // agli transition ke liye purani artwork/background yaad rakho
+        const a = $id("npArt"), m = $id("miniArt"), bg = $id("npBg");
+        if (a && a.getAttribute("src")) lastArt = a.getAttribute("src");
+        if (m && m.getAttribute("src")) lastMini = m.getAttribute("src");
+        if (bg && bg.style.backgroundImage) lastBg = bg.style.backgroundImage;
+      }
+    }, 150);
   } catch (e) {}
 })();
 })();

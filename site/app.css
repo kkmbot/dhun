@@ -1452,18 +1452,20 @@ html.lite #app::before,html.lite #np::after,html.lite .greet::after{display:none
 .dhunRv{animation:dhunRv .5s cubic-bezier(.2,.7,.3,1) both}
 @keyframes dhunRv{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
 @media (prefers-reduced-motion:reduce){#dhunTapFx{display:none}.dhunRv{animation:none}}
-/* v2.0.0: AutoMix animation (Apple Music style) */
-.amxPill{position:absolute;left:50%;bottom:12px;z-index:5;display:flex;align-items:center;gap:7px;padding:6px 12px 6px 10px;border-radius:999px;background:rgba(20,18,28,.55);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1px solid rgba(255,255,255,.16);color:#fff;font:600 13px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif;letter-spacing:.01em;pointer-events:none;opacity:0;transform:translate(-50%,8px) scale(.92);transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
-body.amxOn .amxPill{opacity:1;transform:translate(-50%,0) scale(1)}
-.amxPill .amxTxt{background:linear-gradient(90deg,#fff 0%,#ff7eb3 30%,#a78bfa 55%,#fff 80%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amxShine 2.2s linear infinite}
-.amxBars{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
-.amxBars i{width:3px;height:100%;border-radius:2px;background:linear-gradient(#ff7eb3,#a78bfa);transform-origin:50% 100%;animation:amxBar .9s ease-in-out infinite}
-.amxBars i:nth-child(2){animation-delay:-.25s}.amxBars i:nth-child(3){animation-delay:-.5s}.amxBars i:nth-child(4){animation-delay:-.7s}
+/* AutoMix transition animation (Apple Music style) — "Mixing" progress ke neeche, artwork morph */
+#npQ.amxMixing{display:inline-flex;align-items:center;gap:0;font:600 12px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif;letter-spacing:.02em;color:#fff}
+#npQ.amxMixing span{display:inline-block;background:linear-gradient(90deg,#fff 0%,#ff7eb3 32%,#a78bfa 58%,#fff 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amxShine 2.2s linear infinite,amxBob 1.6s ease-in-out infinite;animation-delay:calc(var(--i)*-.18s),calc(var(--i)*-.14s)}
+@keyframes amxBob{0%,100%{transform:translateY(.8px)}50%{transform:translateY(-1.6px)}}
+.amxOldArt{position:fixed;z-index:45;object-fit:cover;pointer-events:none;opacity:1;transform:scale(1);filter:blur(0) saturate(1);transition:opacity 1.7s ease,transform 1.7s cubic-bezier(.2,.8,.2,1),filter 1.7s ease}
+.amxOldArt.go{opacity:0;transform:scale(1.045);filter:blur(10px) saturate(1.35)}
+#npArt.amxIn{animation:amxIn 1.7s cubic-bezier(.2,.8,.2,1)}
+@keyframes amxIn{from{transform:scale(1.06);filter:blur(6px) saturate(1.3)}to{transform:scale(1);filter:blur(0) saturate(1)}}
+.amxBgOld{position:absolute;inset:-60px;background-size:cover;background-position:center;filter:blur(70px) saturate(1.9) brightness(.62);transform:scale(1.2);opacity:1;transition:opacity 1.9s ease;pointer-events:none}
+.amxBgOld.go{opacity:0}
+.npMeta.amxMetaIn{animation:amxMetaIn .9s cubic-bezier(.2,.8,.2,1)}
+@keyframes amxMetaIn{from{opacity:.25;transform:translateY(10px)}to{opacity:1;transform:none}}
 body.amxOn #miniArt{animation:amxMiniG 1.6s ease-in-out infinite}
 @keyframes amxMiniG{0%,100%{box-shadow:0 0 0 0 rgba(167,139,250,0)}50%{box-shadow:0 0 0 2px rgba(255,126,179,.85),0 0 16px 2px rgba(167,139,250,.6)}}
 body.amxOn #npArtWrap{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 60px -10px rgba(167,139,250,.55);transition:box-shadow .6s ease}
-#npArt.amxSwap{animation:amxSwap 1.1s cubic-bezier(.2,.8,.2,1)}
 @keyframes amxShine{0%{background-position:120% 0}100%{background-position:-120% 0}}
-@keyframes amxBar{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
-@keyframes amxSwap{0%{filter:blur(0) saturate(1)}40%{filter:blur(6px) saturate(1.4);opacity:.75}100%{filter:blur(0) saturate(1);opacity:1}}
-@media (prefers-reduced-motion:reduce){.amxBars i,.amxPill .amxTxt,#npArt.amxSwap{animation:none}}
+@media (prefers-reduced-motion:reduce){#npQ.amxMixing span,#npArt.amxIn,.npMeta.amxMetaIn{animation:none}.amxOldArt,.amxBgOld{transition:none;opacity:0}}
