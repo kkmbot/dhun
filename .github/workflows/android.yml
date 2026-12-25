@@ -82,3 +82,27 @@ jobs:
           body: |
             Dhun Android app. Phone pe ye APK download karo aur install karo.
             (Pehli baar: "Install unknown apps" allow karna hoga. Details README me.)
+
+      # Site ke /dhun.apk (site/files/dhun-app.apk) ko freshly signed APK se sync karo,
+      # warna update flow purana/stale APK de deta hai (different signature = install fail).
+      - name: Sync signed APK into site/files + app-version.json
+        run: |
+          VCODE=$(cat android/VERSION | tr -dc 0-9)
+          VNAME=$(cat android/VERSION_NAME | tr -dc 0-9.)
+          cp dist/Dhun-v$VNAME.apk site/files/dhun-app.apk
+          BYTES=$(stat -c%s site/files/dhun-app.apk)
+          node -e '
+            const fs = require("fs");
+            const v = JSON.parse(fs.readFileSync("site/app-version.json", "utf8"));
+            if (Number(process.env.VCODE)) v.versionCode = Number(process.env.VCODE);
+            if (process.env.VNAME) v.versionName = process.env.VNAME;
+            if (Number(process.env.BYTES) > 0) v.bytes = Number(process.env.BYTES);
+            fs.writeFileSync("site/app-version.json", JSON.stringify(v, null, 2) + "\n");
+          '
+          export VCODE VNAME BYTES
+          git config user.name "kkmbot[bot]" && git config user.email "bot@dhun.local"
+          git add site/files/dhun-app.apk site/app-version.json
+          git diff --cached --quiet || git commit -q -m "[skip ci] v$VNAME signed APK site/files + app-version sync"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$GITHUB_REF"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
