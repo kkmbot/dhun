@@ -5455,7 +5455,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 54, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 55, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5479,7 +5479,7 @@ const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 2
     const chev = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="opacity:.5"><path d="M12 4a8 8 0 017.1 4.3l-1.2-1.2a1 1 0 10-1.4 1.4l3 3a1 1 0 001.4 0l3-3a1 1 0 10-1.4-1.4l-1.1 1.1A10 10 0 0012 2a1 1 0 100 2zm0 16a8 8 0 01-7.1-4.3l1.2 1.2a1 1 0 101.4-1.4l-3-3a1 1 0 00-1.4 0l-3 3a1 1 0 101.4 1.4l1.1-1.1A10 10 0 0012 22a1 1 0 100-2z"/></svg>';
     vt.insertAdjacentHTML("beforebegin", '<h2 data-notr>' + T.nm + '</h2><div class="setCard"><div class="nameRow"><input id="myNameIn" type="text" maxlength="24" placeholder="' + T.ph + '" value="' + esc(dhunMyName()) + '" autocomplete="name" enterkeyhint="done"></div><div class="setNote" data-notr>' + T.nt + '</div></div><h2 data-notr>App update</h2><div class="setCard"><button class="setRow" data-act="checkUpd"><span><b data-notr>' + T.cu + '</b><small data-notr>' + T.now + ': Dhun v' + DHUN_VER.name + ' \u00b7 ' + (window.DHUN_NATIVE ? "app" : "web") + '</small></span>' + chev + '</button></div>');
     if (!window.DHUN_NATIVE) { const uc = view.querySelector('[data-act="checkUpd"]'); if (uc) { const card = uc.closest("div.setCard"); const h2 = card && card.previousElementSibling; if (h2 && h2.tagName === "H2") h2.remove(); if (card) card.remove(); } } // v2.1: website pe Check for Update nahi
-vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
+{ const tag = view.querySelector(".verTag"); if (tag) tag.textContent = "v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web"); }
     const inp = view.querySelector("#myNameIn");
     if (inp) inp.addEventListener("change", () => { store.set("myNameEdited", true); store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
   };
