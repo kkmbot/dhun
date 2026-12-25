@@ -5611,6 +5611,31 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
 (() => {
   const root = document.documentElement;
   let cur = null;
+  // v2.1: festival emoji garland — AB YAHIN (shared app.js) banta hai: website aur app dono me exactly 1 line
+  window.__dhunStripJS = true;
+  let stripEl = null;
+  function fsStripSync(f) {
+    const v = document.getElementById("view");
+    const olds = document.querySelectorAll("#djStrip");
+    for (let i = 1; i < olds.length; i++) olds[i].remove();
+    stripEl = olds[0] || null;
+    if (!f) { if (stripEl) stripEl.remove(); return; }
+    const hd = v && v.querySelector(":scope > h1.hrow");
+    if (!hd) { if (stripEl) stripEl.remove(); return; }
+    if (!stripEl) { stripEl = document.createElement("div"); stripEl.id = "djStrip"; stripEl.setAttribute("aria-hidden", "true"); }
+    const fk = f.id || "x";
+    if (stripEl.getAttribute("data-f") !== fk) {
+      const ems = (f.ems && f.ems.length ? f.ems : [f.emoji || "\u2728"]).slice(0, 9);
+      let h = '<div class="djGar">';
+      const n = ems.length;
+      for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const dy = Math.round((1 - Math.pow(2 * t - 1, 2)) * 10); h += '<span style="left:' + (t * 100).toFixed(1) + '%;transform:translateY(' + dy + 'px)">' + ems[i] + '</span>'; }
+      h += '</div>';
+      stripEl.innerHTML = h;
+      stripEl.setAttribute("data-f", fk);
+    }
+    hd.after(stripEl);
+  }
+  try { new MutationObserver(() => { try { fsStripSync(window.__fest); } catch (e) {} }).observe(document.getElementById("view") || document.body, { childList: true }); } catch (e) {}
   function apply(f) {
     const id = f && f.id || null;
     if (cur === id) return; // koi badlav nahi
@@ -5619,6 +5644,7 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     if (f) { root.style.setProperty("--acc", f.a || "#f43f5e"); root.classList.add("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", f.bg || "#000000"); }
     else { root.style.removeProperty("--acc"); root.classList.remove("fest"); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", "#000000"); }
     festSnow(!!(f && f.fx === "snow"));
+    try { fsStripSync(f); } catch (e) {}
     try { document.dispatchEvent(new CustomEvent("festchange")); } catch (e) {}
   }
   async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); apply(j && j.fest); } catch (e) {} }

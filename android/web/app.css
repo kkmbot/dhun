@@ -1426,3 +1426,10 @@ html.lite #app::before,html.lite #np::after,html.lite .greet::after{display:none
 .updCard{animation:fyIn .3s ease both}
 #updOv .updCard{animation:fyIn .3s ease both}
 @media (prefers-reduced-motion:reduce){.fyCard,.updCard{animation:none}#tabs .tabbtn.on svg{animation:none}}
+
+/* v2.1: festival garland (shared app.js) */
+#djStrip{position:relative;margin:-2px 0 4px;pointer-events:none;overflow:hidden;height:34px}
+.djGar{position:relative;height:34px;margin:0 6px}
+.djGar:before{content:'';position:absolute;left:0;right:0;top:6px;height:16px;border-top:1.2px solid rgba(255,255,255,.28);border-radius:50%}
+.djGar span{position:absolute;top:8px;font-size:20px;line-height:24px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35));animation:djIn .5s ease both}
+@keyframes djIn{from{opacity:0}to{opacity:1}}

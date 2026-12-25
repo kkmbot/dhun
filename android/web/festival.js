@@ -106,6 +106,7 @@ window.addEventListener("resize",function(){size();if(reduce)draw(.016);});
 
 var shown=null;
 function ensure(){
+ if(window.__dhunStripJS){var ol=document.getElementById("fsStrip");if(ol)ol.remove();return;} // v2.1: garland shared app.js se — double na ho
  var f=cur(),v=document.getElementById("view");if(!v)return;
  var all=document.querySelectorAll("#fsStrip");
  for(var i=1;i<all.length;i++)all[i].parentNode.removeChild(all[i]); // v2.1: kabhi 2 strip na bane
