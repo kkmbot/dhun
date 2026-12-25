@@ -1,8 +1,8 @@
 {
-  "versionCode": 50,
-  "versionName": "2.1.1",
+  "versionCode": 51,
+  "versionName": "2.1.2",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🔧 Fix: app me search/site chala hi nahi raha tha (kaaran: app ka native glue ud gaya tha), Check for Update wapas, galat update popup + 'package conflicts' error fix, YouTube gaane background me ab sirf sahi match pe switch honge, update modal ke buttons ki styling. Naye glow icons pehle jaise hi hain.",
+  "notes": "🔧 Fix: website/app khulte hi hang ho jaati thi (Christmas garland ka loop), home pe garland 2 baar dikhna, aur 'Songs for' tile tap pe crash — sab theek.",
   "force": false,
-  "bytes": 6500483
+  "bytes": 6500791
 }
