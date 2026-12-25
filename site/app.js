@@ -111,6 +111,12 @@ function installCard() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   return `<div class="install"><button data-act="hideInstall">×</button><b>Make it an app:</b> ${ios ? "tap the Share button <b>⎋</b> in Safari, then <b>Add to Home Screen</b>." : "open your browser menu and choose <b>Add to Home Screen</b> / <b>Install app</b>."} It opens full-screen, no ads, keeps playing when you lock your phone.</div>`;
 }
+function homeQ() {
+  if (tgCode && tgMe.linked) return "?c=" + encodeURIComponent(tgCode);
+  try { const t = typeof mfyTaste === "function" ? mfyTaste() : null; if (!t) return "";
+    const ps = []; if (t.artists.length) ps.push("a=" + encodeURIComponent(t.artists.join("|"))); if (t.langs.length) ps.push("l=" + encodeURIComponent(t.langs.join(",")));
+    return ps.length ? "?" + ps.join("&") : ""; } catch (e) { return ""; }
+}
 function renderHome() {
   let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div><h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${recapCardHTML()}${mfyHTML()}${fyHomeHTML()}`;
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
@@ -121,9 +127,10 @@ function renderHome() {
     h += `<h2>Top Picks</h2><div class="car">${Array(5).fill('<div class="tile"><img class="skel"></div>').join("")}</div>`;
   }
   view.innerHTML = h;
-  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3 || (tgMe.linked && !homeData.personal))) {
+  const hq = homeQ(); // v2.0.0: har user ki apni feed (bhasha + artists), taste badle to feed bhi
+  if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3 || (tgMe.linked && !homeData.personal) || (hq && (homeData.hq || "") !== hq && Date.now() - (homeData.at || 0) > 30 * 60e3))) {
     homeLoading = true;
-    api("/api/home" + (tgCode && tgMe.linked ? "?c=" + encodeURIComponent(tgCode) : "")).then(d => { homeData = { ...d, at: Date.now() }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
+    api("/api/home" + hq).then(d => { homeData = { ...d, at: Date.now(), hq }; store.set("homeCache", homeData); if (curTab === "home") renderHome(); }).catch(() => {}).finally(() => homeLoading = false);
   }
 }
 
@@ -5508,7 +5515,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 64, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 66, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5614,22 +5621,37 @@ async function fyBuild(force) { // taste: recently played + liked + downloads ke
 // ===== v2.1.2: "Made for You" — Apple Music jaise mix tiles (Favourites / New Music / Chill / Get Up!) =====
 function mfyList() { return [
   { k: "fav", t: "Favourites", g: "linear-gradient(150deg,#ff5f6d 0%,#c2185b 45%,#4a148c 100%)", sub: "Aapke pasandida artists" },
-  { k: "new", t: "New Music", g: "linear-gradient(150deg,#00c6ff 0%,#3a47d5 55%,#1a0b4b 100%)", sub: "Abhi trending gaane" },
-  { k: "chill", t: "Chill", g: "linear-gradient(150deg,#43e97b 0%,#0f9b8e 50%,#0b3d4a 100%)", sub: "Lofi aur sukoon" },
-  { k: "getup", t: "Get Up!", g: "linear-gradient(150deg,#ffd200 0%,#f7971e 45%,#d4145a 100%)", sub: "Party aur energy" },
+  { k: "new", t: "New Music", g: "linear-gradient(150deg,#00c6ff 0%,#3a47d5 55%,#1a0b4b 100%)", sub: "Aapki bhasha ke naye gaane" },
+  { k: "chill", t: "Chill", g: "linear-gradient(150deg,#43e97b 0%,#0f9b8e 50%,#0b3d4a 100%)", sub: "Aapke taste ka lofi" },
+  { k: "getup", t: "Get Up!", g: "linear-gradient(150deg,#ffd200 0%,#f7971e 45%,#d4145a 100%)", sub: "Aapke taste ki party" },
 ]; }
 function mfyHTML() {
   const nm = fyName(); const who = nm === "Guest" ? "You" : nm;
   return `<h2 class="mfyH">Made for ${esc(who)}</h2><div class="car mfyCar">${mfyList().map(m => `<button class="tile mfy" data-mfy="${m.k}" aria-label="${esc(m.t)} Mix"><div class="mfyArt" style="background:${m.g}"><span class="mfyT">${esc(m.t)}<br>Mix</span><i class="mfyPlay"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></i></div><div class="t1">${esc(m.t)} Mix</div><div class="t2">${esc(m.sub)}</div></button>`).join("")}</div>`;
 }
+function mfyTaste() { // user ke top artists + bhasha: sunne ki history, phir onboarding picks
+  try { const p = fyProfile(); const arts = [...(p.artists || [])], langs = [...(p.langs || [])];
+    if (onbPick) { (onbPick.artists || []).forEach(a => { if (a && a.name && !arts.includes(a.name)) arts.push(a.name); }); (onbPick.langs || []).forEach(l => { if (!langs.includes(l)) langs.push(l); }); }
+    const r = { artists: arts.slice(0, 3), langs: langs.slice(0, 2) }; return r.artists.length || r.langs.length ? r : null;
+  } catch (e) { return null; } }
 async function mfyBuild(k) {
   if (k === "fav") return fyBuild(false);
   const ck = "mfy_" + k, c = store.get(ck);
-  if (c && c.at && Date.now() - c.at < 3 * 3600e3 && (c.songs || []).length >= 10) return c;
+
   const url = k === "new" ? "/api/chart?l=trending" : k === "chill" ? "/api/mood?m=lofi" : "/api/mood?m=party";
-  const d = await api(url); const songs = ((d && d.items) || []).filter(t => t && t.id).slice(0, 40);
+  // v2.0.0: Chill / Get Up! har user ke taste (unke artists + bhasha) se — baaki mood gaane peeche
+  const tp = mfyTaste(), sig = tp ? JSON.stringify(tp) : "";
+  if (c && c.at && c.sig === sig && Date.now() - c.at < 3 * 3600e3 && (c.songs || []).length >= 10) return c;
+  const qs = !tp ? [] : k === "new" ? [...tp.langs.map(l => "latest " + onbLangName(l) + " songs"), ...tp.artists.slice(0, 2).map(a => a + " new song")] : k === "chill"
+    ? [...tp.artists.slice(0, 2).map(a => a + " lofi"), ...tp.artists.slice(0, 2).map(a => a + " unplugged"), ...tp.langs.map(l => onbLangName(l) + " lofi songs")]
+    : [...tp.artists.slice(0, 2).map(a => a + " party songs"), ...tp.langs.map(l => onbLangName(l) + " party songs"), ...tp.langs.map(l => onbLangName(l) + " dance hits")];
+  const lists = await Promise.all([api(url).then(d => (d && d.items) || []).catch(() => []), ...qs.map(q => api("/api/search?q=" + encodeURIComponent(q)).then(r => ((r && (r.results || r.songs || r.items)) || []).slice(0, 10)).catch(() => []))]);
+  const mine = lists.slice(1), base = lists[0], seen = new Set(), songs = [];
+  const add = t => { if (!t || !t.id) return; const kk = typeof songKey === "function" ? songKey(t) : t.id; if (seen.has(kk) || seen.has(t.id)) return; seen.add(kk); seen.add(t.id); songs.push(t); };
+  for (let i = 0; i < 10; i++) for (const L of mine) add(L[i]);
+  base.forEach(add);
   if (!songs.length) return c || null;
-  const mix = { at: Date.now(), songs }; store.set(ck, mix); return mix;
+  const mix = { at: Date.now(), sig, songs: songs.slice(0, 40) }; store.set(ck, mix); return mix;
 }
 let mfyBusy = false;
 document.addEventListener("click", async e => {

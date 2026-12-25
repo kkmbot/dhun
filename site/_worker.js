@@ -1887,6 +1887,35 @@ async function userShelves(env, ctx, code) {
   return shelves.length >= 2 ? { shelves, personal: true } : null;
 }
 
+// v2.0.0: guest (bina Telegram link) users ki feed — app se aaye unke top artists (a) + bhasha (l) se shelves, phir common shelves
+const LNAME = { hindi: "Hindi", punjabi: "Punjabi", english: "English", bhojpuri: "Bhojpuri", haryanvi: "Haryanvi", tamil: "Tamil", telugu: "Telugu", marathi: "Marathi", bengali: "Bengali", gujarati: "Gujarati", kannada: "Kannada", malayalam: "Malayalam", rajasthani: "Rajasthani", odia: "Odia", assamese: "Assamese", urdu: "Urdu" };
+async function guestShelves(arts, langs) {
+  const ck = "ghm:" + JSON.stringify([arts, langs, new Date().toISOString().slice(0, 10)]); const hit = memGet(ck); if (hit) return hit;
+  const ln = l => LNAME[l] || (l.charAt(0).toUpperCase() + l.slice(1));
+  const jobs = [];
+  for (const a of arts.slice(0, 2)) jobs.push(svSearch(a, 25).then(items => ({ title: "Because you like " + a, query: a, items })).catch(() => null));
+  for (const l of langs) {
+    jobs.push((CHARTS[l] ? svChart(l).then(o => o.items) : svSearch(ln(l) + " hits", 25)).then(items => ({ title: "Top " + ln(l), query: ln(l) + " hits", items })).catch(() => null));
+    jobs.push(svSearch("latest " + ln(l) + " songs", 25).then(items => ({ title: "New in " + ln(l), query: "latest " + ln(l) + " songs", items })).catch(() => null));
+    jobs.push(svPlaylistByQuery("romantic " + ln(l)).then(items => ({ title: "Romantic " + ln(l), query: "romantic " + ln(l), items })).catch(() => null));
+  }
+  if (arts[2]) jobs.push(svSearch(arts[2], 25).then(items => ({ title: "More from " + arts[2], query: arts[2], items })).catch(() => null));
+  jobs.push(svTrending().then(items => ({ title: "Trending Now", query: "trending hindi songs", items })).catch(() => null));
+  const res = (await Promise.all(jobs)).filter(Boolean);
+  const order = []; const by = t => res.filter(r => r.title.startsWith(t));
+  // Because #1, Top lang #1, New, Because #2, Romantic, Top lang #2, More from, Trending
+  const B = by("Because"), T = by("Top "), N = by("New in"), R = by("Romantic"), M = by("More from"), TR = by("Trending");
+  [B[0], T[0], N[0], B[1], R[0], T[1], N[1], M[0], R[1], TR[0]].forEach(x => x && order.push(x));
+  const seen = new Set(), shelves = [];
+  for (const s of order) { const its = (s.items || []).filter(t => t && t.id && !seen.has(t.id)).slice(0, 20); if (its.length >= 4) { its.forEach(t => seen.add(t.id)); shelves.push({ title: s.title, query: s.query, items: its }); } }
+  // common shelves jo user ki bhasha / artists se match na karein, peeche (kam) — feed khali na lage
+  const skip = new Set(langs.map(l => ln(l).toLowerCase()));
+  const extra = SHELVES.filter(([t, how, q]) => how !== "trending" && !arts.some(a => a.toLowerCase() === String(q).toLowerCase()) && !(skip.has("punjabi") && /punjabi/i.test(t))).slice(0, 4);
+  for (const [title, how, query] of extra) { if (shelves.some(x => x.title.toLowerCase() === title.toLowerCase())) continue; try { const items = how === "pl" ? await svPlaylistByQuery(query) : await svSearch(query, 25); const its = (items || []).filter(t => t && t.id && !seen.has(t.id)).slice(0, 20); if (its.length >= 4) { its.forEach(t => seen.add(t.id)); shelves.push({ title, query, items: its }); } } catch (e) {} }
+  const out = shelves.length >= 2 ? { shelves, personal: true, guest: true } : null;
+  if (out) memSet(ck, out, 3 * 3600); return out;
+}
+
 export default {
   async fetch(req, env, ctx) {
     loadConfig(env, req);
@@ -1961,6 +1990,8 @@ export default {
         const hc = (u.searchParams.get("c") || "").trim(); // linked users get their own shelves
         let out = null;
         if (hc) { try { out = await userShelves(env, ctx, hc); } catch (e) {} }
+        const ga = (u.searchParams.get("a") || "").split("|").map(x => x.trim().slice(0, 40)).filter(Boolean).slice(0, 3), gl = (u.searchParams.get("l") || "").split(",").map(x => x.toLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean).slice(0, 2);
+        if ((!out || !out.shelves) && (ga.length || gl.length)) { try { out = await guestShelves(ga, gl); } catch (e) {} } // v2.0.0: bina login bhi har user ki apni feed
         if (!out || !out.shelves) {
           const shelves = await Promise.all(SHELVES.map(async ([title, how, query]) => {
             try { const items = how === "trending" ? await svTrending() : how === "pl" ? await svPlaylistByQuery(query) : await svSearch(query, 25); return { title, query: query || "trending hindi songs", items: items.slice(0, 20) }; } catch (e) { return { title, query, items: [] }; }
