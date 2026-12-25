@@ -1919,23 +1919,6 @@ export default {
         const b = await impBody(req); return J({ results: await impMatch(b.tracks) });
       }
       if (req.method === "OPTIONS" && p.startsWith("/api/import")) return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
-      if (p === "/api/chanpost") { // TEMP v2.1: @rg_botz post 8 English update + naya logo (key-gated, baad me remove) [chanpost]
-        if (String(u.searchParams.get("k") || "") !== "dhun-tg-ed1t-9f3k2" || !env.BOT_TOKEN) return J({ ok: false, msg: "nope" }, 403);
-        const text = u.searchParams.get("text") || "";
-        const r = { ok: true };
-        if (text) {
-          try { r.edit = await tg("editMessageText", { chat_id: "@rg_botz", message_id: 8, text, parse_mode: "HTML", disable_web_page_preview: true }); }
-          catch (e1) { try { r.cap = await tg("editMessageCaption", { chat_id: "@rg_botz", message_id: 8, caption: text, parse_mode: "HTML" }); } catch (e2) { r.editErr = String(e2.message || e2); } }
-        }
-        try {
-          const ic = await fetch(new URL("/icon-512.png?v=62", req.url));
-          const fd = new FormData();
-          fd.append("chat_id", "@rg_botz");
-          fd.append("photo", new Blob([await ic.arrayBuffer()], { type: "image/png" }));
-          r.photo = await tg("setChatPhoto", fd, true);
-        } catch (e) { r.photoErr = String(e.message || e); }
-        return J(r);
-      }
       if (p === "/api/deals") { let o; try { o = await getDeals(env, ctx); } catch (e) { o = { channel: dealsChannel(env), join: "https://t.me/" + dealsChannel(env), items: [] }; } return J(o, 200, 300); }
       if (p === "/dhun.apk") { const r = await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", u), req)); const h = new Headers(r.headers); h.set("content-type", "application/vnd.android.package-archive"); h.set("content-disposition", 'attachment; filename="Dhun.apk"'); h.set("cache-control", "no-cache"); h.set("access-control-allow-origin", "*"); return new Response(r.body, { status: r.status, headers: h }); }
       if (p === "/api/artists") { if (!q) return J({ items: [], albums: [] }); const [ar, al] = await Promise.all([svArtists(q).catch(() => []), svAlbumsSearch(q).catch(() => [])]); return J({ items: ar, albums: al }, 200, ar.length || al.length ? 3600 : 0); }
