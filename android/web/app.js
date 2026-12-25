@@ -5453,7 +5453,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 46, name: "2.0.0" };
+const DHUN_VER = { code: 50, name: "2.1.1" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5590,6 +5590,13 @@ document.addEventListener("visibilitychange", () => {
     const pos = P.time() || 0;
     api("/api/song?id=" + encodeURIComponent(sid)).then(d => {
       if (!document.hidden || mode !== "yt" || !(d && d.track && d.track.url)) return;
+      // v2.1.1: sirf pakka match switch karo — JioSaavn pe wo gaana hi ho tab (warna YT wala background me pause hi sahi)
+      const norm = x => String(x || "").toLowerCase().replace(/\s*[\(\[].*?[\)\]]/g, " ").replace(/\b(feat\.?|ft\.?)\b.*$/i, " ").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
+      const tt = norm(t.title), ta = norm(String(t.artist || "").split(/,\s*/)[0]);
+      const nt = norm(d.track.title), na = norm(String(d.track.artist || "").split(/,\s*/)[0]);
+      const tOk = nt && tt && (nt === tt || nt.includes(tt) || tt.includes(nt));
+      const aOk = !ta || !na || na === ta || na.includes(ta) || ta.includes(na);
+      if (!tOk || !aOk) return;
       const my = ++loadToken;
       playUrl({ ...t, tg: false }, withQ(d.track.url, curQ()), my, true, pos, 0);
       status("Background me gaana chalu raha (JioSaavn copy) 🎧");
@@ -5597,6 +5604,10 @@ document.addEventListener("visibilitychange", () => {
   } catch (e) {}
 });
 
+// v2.1.1: native installed version = sach — DHUN_VER stale ho to bhi popup/install kabhi galat version pe nahi chalenge
+if (window.DHUN_NATIVE && window.DhunNative && window.DhunNative.update) {
+  (async () => { try { const nv = await window.DhunNative.update.version(); if (nv && nv.versionCode && nv.versionCode > DHUN_VER.code) { DHUN_VER.code = nv.versionCode; DHUN_VER.name = nv.versionName || DHUN_VER.name; const sm = document.querySelector('[data-act=checkUpd] small'); if (sm) sm.textContent = "Abhi: Dhun v" + DHUN_VER.name; } } catch (e) {} })();
+}
 document.addEventListener("click", e => { // Check for Update -> /api/app-version -> app: in-app download+install | web: direct link
   const b = e.target.closest("[data-act=checkUpd]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
