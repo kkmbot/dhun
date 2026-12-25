@@ -4315,6 +4315,43 @@ mixAbort = function () {
 };
 window.__mix3fn = { analyse: t => { const x = mixAnalyse(t); return x ? x.v : null; }, tempo: mx3Tempo, gains: mx3Gains, plan: (i, d) => mixPlan(i, d), cache: () => mx3Cache, ramps: () => [...mx3Ramps].map(r => ({ kind: r.kind, to: r.to, ms: r.ms, main: r.el === audio })), get state() { return mx3; } };
 
+// ===== v2.0.0: Apple Music jaisa bass-swap — naya gaana pehle bina bass ke (filtered) aata hai, beech me bass dono songs ke beech swap hota hai =====
+function mxRoute(el) {
+  try {
+    if (!el) return null; if (el._fx) return el._fx;
+    if (el.crossOrigin !== "anonymous" || !/saavncdn\.com/.test(el.currentSrc || el.src || "")) return null;
+    const c = mixCtx(); if (!c || c.state !== "running") return null;
+    const s = c.createMediaElementSource(el), hp = c.createBiquadFilter(), g = c.createGain();
+    hp.type = "highpass"; hp.Q.value = 0.71; hp.frequency.value = 10; s.connect(hp); hp.connect(g); g.connect(c.destination);
+    el._fx = { s, hp, g }; return el._fx;
+  } catch (e) { return null; }
+}
+mixFx = function (old, L) { // outgoing: bass nikalta hai blend ke beech, end tak halka "thin" hota jata hai
+  const fx = mxRoute(old); if (!fx) return false;
+  try {
+    const c = mixCtx(), t0 = c.currentTime, f = fx.hp.frequency;
+    f.cancelScheduledValues(t0); f.setValueAtTime(Math.max(10, f.value || 10), t0); f.setValueAtTime(Math.max(10, f.value || 10), t0 + L * 0.38);
+    f.exponentialRampToValueAtTime(260, t0 + L * 0.55); f.exponentialRampToValueAtTime(650, t0 + L);
+    return true;
+  } catch (e) { return false; }
+};
+const mixCommitAmx = mixCommit;
+mixCommit = function (j, t, url, el, L) {
+  const r = mixCommitAmx.apply(this, arguments);
+  try {
+    if (mixFade && mixFade.el === el) { // incoming: shuru me sirf highs/vocals, bass beech me aata hai (outgoing ka bass jaate hi)
+      const fx = mxRoute(el);
+      if (fx) {
+        const c = mixCtx(), t0 = c.currentTime, f = fx.hp.frequency, Lw = L / ((mixFade.old && mixFade.old.playbackRate) || 1);
+        f.cancelScheduledValues(t0); f.setValueAtTime(320, t0); f.setValueAtTime(320, t0 + Lw * 0.42);
+        f.exponentialRampToValueAtTime(60, t0 + Lw * 0.58); f.exponentialRampToValueAtTime(10, t0 + Lw * 0.75);
+        (window.__mix2 || {}).fxIn = true;
+      }
+    }
+  } catch (e) {}
+  return r;
+};
+
 /* ===== v30: New-user onboarding (variant A, Apple Music bubbles) — core ===== */
 
 // ===== v30 (sample): First-run music-taste onboarding — CORE (shared by variant A and B) =====
@@ -5457,7 +5494,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 62, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 63, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
