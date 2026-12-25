@@ -37,6 +37,13 @@
                 android:resource="@xml/dhun_widget_info" />
         </receiver>
 
+
+        <!-- v2.1: background playback (foreground service) -->
+        <service
+            android:name=".DhunMediaService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <!-- Widget prev / play-pause / next taps (only our own PendingIntents reach it) -->
         <receiver
             android:name=".DhunWidgetActionReceiver"
@@ -59,6 +66,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 

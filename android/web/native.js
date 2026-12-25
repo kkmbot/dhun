@@ -151,4 +151,27 @@
       }).then(function () { return true; });
     }
   };
+
+  // 5) v2.1: system BACK button — sheet/lyrics/detail band, phir Home, warna app minimize (exit nahi)
+  try {
+    P.App.addListener("backButton", function () {
+      try { if (window.__dhunBack && window.__dhunBack()) return; } catch (e) {}
+      try { P.App.minimizeApp(); } catch (e) { try { P.App.exitApp(); } catch (e2) {} }
+    });
+  } catch (e) {}
+
+  // 6) v2.1: in-app updater + background-audio service glue
+  var UP = P.DhunUpdater, BG = P.DhunBg;
+  window.DhunNative.update = {
+    version: function () { return UP ? UP.getVersion() : Promise.reject(new Error("no plugin")); },
+    download: function (url, onPct) {
+      if (!UP) return Promise.reject(new Error("no plugin"));
+      try { if (onPct && UP.addListener) UP.addListener("progress", function (d) { try { onPct(Math.max(0, Math.min(100, (d && d.pct) || 0))); } catch (e) {} }); } catch (e) {}
+      return UP.download({ url: url }).then(function (r) { return (r && r.path) || ""; });
+    },
+    install: function (path) { return UP ? UP.install({ path: path }) : Promise.reject(new Error("no plugin")); },
+    canInstall: function () { return UP ? UP.canInstall() : Promise.resolve({ allowed: false }); },
+    openSettings: function () { return UP ? UP.openInstallSettings() : Promise.resolve(); }
+  };
+  window.DhunNative.bg = function (on, title, artist) { try { if (BG) BG.set({ on: !!on, title: String(title || "Dhun"), artist: String(artist || "") }); } catch (e) {} };
 })();

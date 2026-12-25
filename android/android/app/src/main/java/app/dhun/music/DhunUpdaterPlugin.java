@@ -63,6 +63,53 @@ public class DhunUpdaterPlugin extends Plugin {
         }
     }
 
+    /** v2.1: APK ko app ke cache me native download (progress events ke saath) — browser/localhost trap ka pakka jawaab. */
+    @PluginMethod
+    public void download(PluginCall call) {
+        final String url = call.getString("url", "");
+        if (!url.startsWith("https://")) { call.reject("Bad URL", "BAD_URL"); return; }
+        new Thread(() -> {
+            try {
+                Context c = getContext();
+                File out = new File(c.getCacheDir(), "dhun-update.apk");
+                java.net.HttpURLConnection cn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                cn.setInstanceFollowRedirects(true);
+                cn.setConnectTimeout(15000);
+                cn.setReadTimeout(30000);
+                long total = cn.getContentLength();
+                java.io.InputStream in = new java.io.BufferedInputStream(cn.getInputStream());
+                java.io.OutputStream fo = new java.io.FileOutputStream(out);
+                byte[] buf = new byte[16384];
+                long done = 0;
+                int last = -1, r;
+                while ((r = in.read(buf)) != -1) {
+                    fo.write(buf, 0, r);
+                    done += r;
+                    if (total > 0) {
+                        int pct = (int) (done * 100 / total);
+                        if (pct != last) {
+                            last = pct;
+                            JSObject pr = new JSObject();
+                            pr.put("pct", pct);
+                            notifyListeners("progress", pr);
+                        }
+                    }
+                }
+                fo.flush();
+                fo.close();
+                in.close();
+                cn.disconnect();
+                if (out.length() < 100000) { call.reject("Downloaded file incomplete", "BAD_FILE"); return; }
+                JSObject res = new JSObject();
+                res.put("path", out.getAbsolutePath());
+                res.put("bytes", out.length());
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("download: " + e.getMessage(), "ERROR");
+            }
+        }, "dhun-apk-dl").start();
+    }
+
     @SuppressWarnings("deprecation")
     private static Signature[] sigs(PackageInfo pi) {
         if (pi == null) return null;

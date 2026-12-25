@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /files/
+Sitemap: https://dhun-13e3b1.92.4.67.188.sslip.io/sitemap.xml

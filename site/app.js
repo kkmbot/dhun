@@ -111,7 +111,7 @@ function installCard() {
   return `<div class="install"><button data-act="hideInstall">×</button><b>Make it an app:</b> ${ios ? "tap the Share button <b>⎋</b> in Safari, then <b>Add to Home Screen</b>." : "open your browser menu and choose <b>Add to Home Screen</b> / <b>Install app</b>."} It opens full-screen, no ads, keeps playing when you lock your phone.</div>`;
 }
 function renderHome() {
-  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div><h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${fyHomeHTML()}`;
+  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div>${fyTileHTML()}<h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${fyHomeHTML()}`;
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
   if (recent.length) { bindList("recent", recent.slice(0, 20)); h += `<h2>Recently Played</h2><div class="car">${recent.slice(0, 20).map((t, i) => tileHTML(t, i, "recent")).join("")}</div>`; }
   if (homeData) {
@@ -181,7 +181,7 @@ function renderLibrary() {
     <button data-open="downloads" class="tgLink">${TGICON}<span>Telegram Downloads <small class="sub">${tgMe.linked ? `${nd} song${nd === 1 ? "" : "s"}${tgMe.username ? " · @" + esc(tgMe.username) : ""}` : "Not connected"}${dlJobs.size ? ` · ${dlJobs.size} sending` : ""}</small></span></button>
     <button data-open="recent">${ICON.clock}<span>Recently Played</span></button>
     <button data-act="newPlaylist">${ICON.plus}<span>New Playlist…</span></button>
-    <button data-act="importPl" class="impRow"><i class="impLogos">${SPICON}${AMICON}</i><span>Import Playlist <small class="sub">Spotify · Apple Music</small></span></button>
+    <button data-act="importPl" class="impRow"><i class="impLogos">${SPICON}${AMICON}</i><span>Import Playlist <small class="sub">Spotify · Apple Music · YouTube</small></span></button>
     <button data-act="recap" class="rcLib"><i class="rcLibI">📊</i><span>Your Recap <small class="sub">Week · Month · Year</small></span></button></div>`;
   if (playlists.length) {
     h += `<h2>Playlists</h2><div class="grid">${playlists.map(pl => `<button class="tile" data-open="${esc(pl.id)}">${plArtHTML(pl)}<div class="t1">${esc(pl.name)}</div><div class="t2">${pl.tracks.length} song${pl.tracks.length === 1 ? "" : "s"}</div></button>`).join("")}</div>`;
@@ -896,6 +896,10 @@ function syncPlay() {
   $("#miniPlay").innerHTML = p ? ICON.pause : ICON.play; $("#npPlay").innerHTML = p ? ICON.pause : ICON.play;
   np.classList.toggle("paused", !p);
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = p ? "playing" : "paused";
+  if (window.DHUN_NATIVE && window.DhunNative.bg) { // v2.1: background me audio chalta rahe (foreground service)
+    const t = queue && queue[qi];
+    window.DhunNative.bg(p, p && t ? t.title : "Dhun", p && t ? t.artist : "");
+  }
 }
 let seeking = false, lastPosSave = 0;
 function tick() {
@@ -1063,17 +1067,17 @@ function impSheetHTML() {
     body = `<div class="impPaste"><input id="impUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://open.spotify.com/playlist/…" value="${esc((j && j.url) || "")}">
       <div class="impBtns">${navigator.clipboard && navigator.clipboard.readText ? `<button data-s="impPaste" class="impSec">Paste</button>` : ""}<button data-s="impGo" class="impPri">Import</button></div>
       ${j && j.msg ? `<div class="impErr">${esc(j.msg)}</div>` : ""}
-      <div class="impHint">Spotify / Apple Music me playlist kholo → Share → <b>Copy link</b> → yahan paste karo. Playlist public honi chahiye.</div></div>`;
+      <div class="impHint">Spotify / Apple Music / YouTube me playlist kholo → Share → <b>Copy link</b> → yahan paste karo. Playlist public honi chahiye.</div></div>`;
   } else {
     const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
-    const head = `<div class="impPl">${j.cover ? `<img src="${esc(j.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="impPh">${j.source === "apple" ? AMICON : SPICON}</div>`}<div><b>${esc(j.name || "Playlist")}</b><small>${j.source === "apple" ? "Apple Music" : j.source === "spotify" ? "Spotify" : ""}${j.total ? ` · ${j.total} songs` : ""}</small></div></div>`;
+    const head = `<div class="impPl">${j.cover ? `<img src="${esc(j.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="impPh">${j.source === "apple" ? AMICON : SPICON}</div>`}<div><b>${esc(j.name || "Playlist")}</b><small>${j.source === "apple" ? "Apple Music" : j.source === "spotify" ? "Spotify" : j.source === "youtube" ? "YouTube" : ""}${j.total ? ` · ${j.total} songs` : ""}</small></div></div>`;
     if (j.phase === "load") body = `<div class="impRun"><div class="impBig">Playlist khol rahe hain…</div><div class="impBar"><i class="indet"></i></div></div>`;
     else if (j.phase === "match") body = `${head}<div class="impRun"><div class="impBig" id="impBig">${j.found}/${j.total} mile</div><div class="impBar"><i id="impFill" style="width:${pct}%"></i></div><div class="impSub" id="impSub">JioSaavn pe dhoondh rahe hain · ${j.done}/${j.total} check hue</div><div class="impSub">Sheet band kar do to bhi chalta rahega</div></div>`;
     else body = `${head}<div class="impRun"><div class="impBig">✅ ${j.found}/${j.total} mile</div><div class="impSub">“${esc(j.name)}” playlist ban gayi${j.capped ? ` (pehle ${j.total} gaane)` : ""}</div>
       <div class="impBtns"><button data-s="impOpen" class="impPri">Open Playlist</button><button data-s="impAgain" class="impSec">Aur import karo</button></div>
       ${j.missing.length ? `<details class="impMiss"><summary>Not found (${j.missing.length})</summary><ol>${j.missing.map(t => `<li>${esc(t.title)}<small>${esc(t.artists)}</small></li>`).join("")}</ol></details>` : ""}</div>`;
   }
-  return `<div class="sgroup impSheet" id="impBox"><div class="shead impHead"><div class="impLogos">${SPICON}${AMICON}</div><div><div class="t1">Import Playlist</div><div class="sub">Spotify ya Apple Music se</div></div></div>${body}</div>`;
+  return `<div class="sgroup impSheet" id="impBox"><div class="shead impHead"><div class="impLogos">${SPICON}${AMICON}</div><div><div class="t1">Import Playlist</div><div class="sub">Spotify, Apple Music ya YouTube se</div></div></div>${body}</div>`;
 }
 function impShow() {
   showSheet(impSheetHTML(), {
@@ -1099,7 +1103,7 @@ async function impStart(raw) {
   raw = String(raw || "").trim();
   if (impJob && (impJob.phase === "load" || impJob.phase === "match")) return;
   if (!raw) { toast("Pehle playlist ka link paste karo"); return; }
-  if (!/spotify|apple\.com|spoti\.fi/i.test(raw)) { impJob = { phase: "error", url: raw, msg: "Ye Spotify / Apple Music link nahi lag raha. Playlist → Share → Copy link karke paste karo." }; return impRefresh(); }
+  if (!/spotify|apple\.com|spoti\.fi|youtube\.com|youtu\.be|music\.youtube/i.test(raw)) { impJob = { phase: "error", url: raw, msg: "Ye Spotify / Apple Music link nahi lag raha. Playlist → Share → Copy link karke paste karo." }; return impRefresh(); }
   impJob = { phase: "load", url: raw, done: 0, found: 0, missing: [] }; impRefresh();
   let pl;
   try { pl = await impPost("/api/import", { url: raw }); } catch (e) { impJob = { phase: "error", url: raw, msg: navigator.onLine === false ? "Internet nahi hai, check karke dobara try karo." : "Abhi playlist load nahi ho payi, thodi der me try karo." }; return impRefresh(); }
@@ -5466,34 +5470,138 @@ const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 2
   const rawSet = renderSettings;
   renderSettings = function () {
     rawSet();
-    const vt = view.querySelector(".verTag"); if (!vt) return;
+    const vt = view.querySelector(".libLinks"); if (!vt) return; // v2.1: Name + App update ab Support se pehle
     const T = appLang === "en"
       ? { nm: "Your name", ph: "Type your name…", nt: "Shown in the Good Morning / Evening greeting. Leave it empty to see \u201cGuest\u201d.", sv: "Name saved \u2705", cu: "Check for Update", now: "Current" }
       : { nm: "Aapka naam", ph: "Apna naam likho…", nt: "Ye naam Good Morning / Evening greeting me dikhega. Khali chhoda to \u201cGuest\u201d dikhega.", sv: "Naam set ho gaya \u2705", cu: "Check for Update", now: "Abhi chal raha" };
     const chev = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" style="opacity:.5"><path d="M12 4a8 8 0 017.1 4.3l-1.2-1.2a1 1 0 10-1.4 1.4l3 3a1 1 0 001.4 0l3-3a1 1 0 10-1.4-1.4l-1.1 1.1A10 10 0 0012 2a1 1 0 100 2zm0 16a8 8 0 01-7.1-4.3l1.2 1.2a1 1 0 101.4-1.4l-3-3a1 1 0 00-1.4 0l-3 3a1 1 0 101.4 1.4l1.1-1.1A10 10 0 0012 22a1 1 0 100-2z"/></svg>';
     vt.insertAdjacentHTML("beforebegin", '<h2 data-notr>' + T.nm + '</h2><div class="setCard"><div class="nameRow"><input id="myNameIn" type="text" maxlength="24" placeholder="' + T.ph + '" value="' + esc(dhunMyName()) + '" autocomplete="name" enterkeyhint="done"></div><div class="setNote" data-notr>' + T.nt + '</div></div><h2 data-notr>App update</h2><div class="setCard"><button class="setRow" data-act="checkUpd"><span><b data-notr>' + T.cu + '</b><small data-notr>' + T.now + ': Dhun v' + DHUN_VER.name + ' \u00b7 ' + (window.DHUN_NATIVE ? "app" : "web") + '</small></span>' + chev + '</button></div>');
-    vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
+    if (!window.DHUN_NATIVE) { const uc = view.querySelector('[data-act="checkUpd"]'); if (uc) { const card = uc.closest("div.setCard"); const h2 = card && card.previousElementSibling; if (h2 && h2.tagName === "H2") h2.remove(); if (card) card.remove(); } } // v2.1: website pe Check for Update nahi
+vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
     const inp = view.querySelector("#myNameIn");
     if (inp) inp.addEventListener("change", () => { store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
   };
 })();
-document.addEventListener("click", e => { // Check for Update -> /api/app-version -> modal + system browser download
+async function nativeCode() { // installed versionCode (native truth — stale JS cache ko ignore karta hai)
+  try { const nv = await window.DhunNative.update.version(); return (nv && nv.versionCode) || 0; } catch (e) { return 0; }
+}
+async function checkUpdatesUI(small) {
+  try {
+    const v = await api("/api/app-version");
+    if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name;
+    if (!v || !v.versionCode) return toast("Update check nahi hua — thodi der baad try karo");
+    const cur = Math.max(DHUN_VER.code, await nativeCode()); // update ke baad popup na aaye: native installed version bhi dekho
+    if (v.versionCode <= cur) { store.set("updSeen", v.versionCode); return toast("Aap latest version pe ho ✅"); }
+    showUpdOv(v);
+  } catch (e) { if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name; toast("Update check nahi hua — thodi der baad try karo"); }
+}
+function showUpdOv(v) {
+  const mb = (v.size || v.bytes) ? " · " + (Math.round((v.size || v.bytes) / 1048576 * 10) / 10) + " MB" : "";
+  const ov = document.createElement("div"); ov.id = "updOv";
+  ov.innerHTML = '<div class="updCard"><img src="/icon-192.png?v=62" alt=""><b>Dhun ' + esc(String(v.versionName || v.versionCode)) + ' ready hai 🎉</b><small data-notr>' + esc(String(v.notes || "").slice(0, 200)) + mb + '</small><div class="updBar"><i></i></div><button class="updGo" data-notr>Update karo</button><button class="updLater" data-notr>Baad me</button></div>';
+  document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add("show"));
+  const bye = () => { ov.classList.remove("show"); setTimeout(() => ov.remove(), 350); };
+  ov.querySelector(".updLater").onclick = bye;
+  ov.querySelector(".updGo").onclick = () => updGo(v, ov, bye);
+}
+async function updGo(v, ov, bye) { // app: APK app ke andar hi download (% ke saath) -> system installer; web: seedha link
+  const btn = ov.querySelector(".updGo"), fill = ov.querySelector(".updBar i");
+  const url = (window.DHUN_API || location.origin) + "/dhun.apk";
+  if (!window.DHUN_NATIVE || !window.DhunNative.update) { window.open(url, "_blank"); bye(); return; }
+  btn.disabled = true; btn.textContent = "Download ho raha hai… 0%";
+  try {
+    const path = await window.DhunNative.update.download(url, pct => { btn.textContent = "Download ho raha hai… " + pct + "%"; if (fill) fill.style.width = pct + "%"; });
+    btn.textContent = "Install ho raha hai…"; store.set("updSeen", v.versionCode);
+    await window.DhunNative.update.install(path);
+    btn.disabled = false; btn.textContent = "Update karo"; bye(); toast("Install karne ke liye allow karo ✅");
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "Update karo";
+    const code = String((err && err.message) || "");
+    if (/NOT_ALLOWED/.test(code)) { toast("Pehle Install unknown apps allow karo, phir Update karo"); window.DhunNative.update.openSettings(); }
+    else if (/NOT_NEWER/.test(code)) { store.set("updSeen", v.versionCode); bye(); toast("Ye version pehle se installed hai ✅"); }
+    else toast("Download nahi hua — internet check karke dobara try karo");
+  }
+}
+if (window.DHUN_NATIVE) { // app khulte hi din me 1 baar auto-check (naya version ho to popup, "Baad me" wala version fir nahi dikhata)
+  setTimeout(async () => {
+    try { if (Date.now() - (store.get("updAutoAt") || 0) < 86400e3) return; store.set("updAutoAt", Date.now());
+      const v = await api("/api/app-version"); if (!v || !v.versionCode) return;
+      if (v.versionCode > Math.max(DHUN_VER.code, await nativeCode()) && store.get("updSeen") !== v.versionCode) showUpdOv(v);
+    } catch (e) {}
+  }, 9000);
+}
+
+// ===== v2.1: "Songs for <naam>" — taste-based personal mix tile (home top, iPhone pe bhi) =====
+function fyName() { try { return (store.get("myName") || "").trim().slice(0, 20) || "Guest"; } catch (e) { return "Guest"; } }
+function fyTileHTML() {
+  return '<button class="fyCard" data-act="fyPlay"><span class="fyL"><b>Songs for ' + esc(fyName()) + ' 🎧</b><small>Aapke sunne, pasand aur downloads se — personal mix</small></span><span class="fyGo"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>';
+}
+async function fyBuild(force) { // taste: recently played + liked + downloads ke artists -> unke gaane ka mix
+  const cached = store.get("fyMix");
+  if (!force && cached && cached.at && Date.now() - cached.at < 3600e3 && (cached.songs || []).length >= 10 && cached.name === fyName()) return cached;
+  const freq = new Map();
+  const bump = t => { if (!t || !t.artist) return; const a = String(t.artist).split(/,\s*/)[0].trim(); if (a && a.length < 48) freq.set(a, (freq.get(a) || 0) + 1); };
+  (recent || []).forEach(t => bump(t));
+  (liked || []).forEach(t => bump(t));
+  Object.values(dlIdx || {}).forEach(t => bump(t));
+  const arts = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  const pool = [];
+  for (const a of (arts.length ? arts : ["Arijit Singh", "Shreya Ghoshal", "Pritam"])) {
+    try { const r = await api("/api/search?q=" + encodeURIComponent(a)); pool.push(...((r && (r.results || r.songs || r.items)) || []).slice(0, 8)); } catch (e) {}
+  }
+  const seen = new Set(), songs = [];
+  for (const t of pool) { if (!t || !t.id) continue; const k = (typeof songKey === "function" ? songKey(t) : t.id); if (seen.has(k) || seen.has(t.id)) continue; seen.add(k); seen.add(t.id); songs.push(t); }
+  if (!songs.length) return cached || null;
+  const mix = { at: Date.now(), name: fyName(), songs: songs.slice(0, 40) };
+  store.set("fyMix", mix);
+  return mix;
+}
+document.addEventListener("click", async e => { // For You tile -> mix banao (ya cached) -> shuffle chalao
+  const b = e.target.closest("[data-act=fyPlay]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (fyBusy) return; fyBusy = true;
+  toast("Aapke taste ka mix bana raha hoon…");
+  try { const mix = await fyBuild(false); if (!mix || !mix.songs.length) { toast("Abhi mix nahi ban paya — thodi der me try karo"); return; }
+    playList(shuffled(mix.songs), 0);
+    toast("🎵 Songs for " + mix.name + " — " + mix.songs.length + " gaane, shuffle pe");
+  } catch (err) { toast("Mix nahi ban paya — internet check karo"); }
+  finally { fyBusy = false; }
+}, true);
+
+// ===== v2.1: system BACK button ka app-side hissa (native.js se call hota hai) =====
+window.__dhunBack = function () {
+  try {
+    const ae = document.activeElement;
+    if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) { ae.blur(); return true; }
+    if (sheet && !sheet.classList.contains("hidden")) { closeSheet(); return true; }
+    if (window.__v22 && window.__v22.lyrOpen) { window.__v22.lyrToggle(); return true; }
+    if (typeof subView !== "undefined" && subView) { const bk = view.querySelector('[data-act="back"]'); if (bk) { bk.click(); return true; } }
+    if (typeof curTab !== "undefined" && curTab && curTab !== "home") { const tb = document.querySelector('[data-tab="home"]'); if (tb) { tb.click(); return true; } }
+  } catch (e) {}
+  return false; // false = kuch khula nahi -> native app minimize
+};
+
+// ===== v2.1: YouTube gaane background me — app minimize hote hi usi gaane ki JioSaavn copy pe seamless switch =====
+document.addEventListener("visibilitychange", () => {
+  try {
+    if (document.hidden === false || typeof mode === "undefined" || mode !== "yt" || !P.playing()) return;
+    const t = queue && queue[qi]; if (!t || t.src === "saavn") return;
+    const sid = t.sid || t.id; if (!sid) return;
+    const pos = P.time() || 0;
+    api("/api/song?id=" + encodeURIComponent(sid)).then(d => {
+      if (!document.hidden || mode !== "yt" || !(d && d.track && d.track.url)) return;
+      const my = ++loadToken;
+      playUrl({ ...t, tg: false }, withQ(d.track.url, curQ()), my, true, pos, 0);
+      status("Background me gaana chalu raha (JioSaavn copy) 🎧");
+    }).catch(() => {});
+  } catch (e) {}
+});
+
+document.addEventListener("click", e => { // Check for Update -> /api/app-version -> app: in-app download+install | web: direct link
   const b = e.target.closest("[data-act=checkUpd]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
   const small = b.querySelector("small"); if (small) small.textContent = "Checking…";
-  api("/api/app-version").then(v => {
-    if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name;
-    if (!v || !v.versionCode) return toast("Update check nahi hua \u2014 thodi der baad try karo");
-    if (v.versionCode > DHUN_VER.code) {
-      const mb = (v.size || v.bytes) ? " \u00b7 " + (Math.round((v.size || v.bytes) / 1048576 * 10) / 10) + " MB" : "";
-      const ov = document.createElement("div"); ov.id = "updOv";
-      ov.innerHTML = '<div class="updCard"><img src="/icon-192.png?v=59" alt=""><b>Dhun ' + esc(String(v.versionName || v.versionCode)) + ' ready hai \ud83c\udf89</b><small data-notr>' + esc(String(v.notes || "").slice(0, 200)) + mb + '</small><button class="updGo" data-notr>Update karo</button><button class="updLater" data-notr>Baad me</button></div>';
-      document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add("show"));
-      const bye = () => { ov.classList.remove("show"); setTimeout(() => ov.remove(), 350); };
-      ov.querySelector(".updLater").onclick = bye;
-      ov.querySelector(".updGo").onclick = () => { bye(); setTimeout(() => window.open(location.origin + "/dhun.apk"), 250); };
-    } else toast("Aap latest version pe ho \u2705");
-  }).catch(() => { if (small) small.textContent = "Abhi: Dhun v" + DHUN_VER.name; toast("Update check nahi hua \u2014 thodi der baad try karo"); });
+  checkUpdatesUI(small);
 }, true);
 try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
 

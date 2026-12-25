@@ -107,13 +107,16 @@ window.addEventListener("resize",function(){size();if(reduce)draw(.016);});
 var shown=null;
 function ensure(){
  var f=cur(),v=document.getElementById("view");if(!v)return;
- var ex=document.getElementById("fsStrip"),hd=v.querySelector(":scope > h1.hrow");
+ var all=document.querySelectorAll("#fsStrip");
+ for(var i=1;i<all.length;i++)all[i].parentNode.removeChild(all[i]); // v2.1: kabhi 2 strip na bane
+ var ex=all[0],hd=v.querySelector(":scope > h1.hrow");
  if(!f){if(ex)ex.remove();return;}
- if(shown!==f.key){shown=f.key;fx=f.fx;document.documentElement.style.setProperty("--fsA",f.accent);if(ex)ex.remove();ex=null;size();}
+ if(shown!==f.key){shown=f.key;fx=f.fx;document.documentElement.style.setProperty("--fsA",f.accent);size();}
  if(!hd){if(ex)ex.remove();return;}
- if(ex&&ex.previousElementSibling===hd)return;
- if(ex)ex.remove();
- var el=document.createElement("div");el.id="fsStrip";el.innerHTML=strip(f);hd.after(el);}
+ if(!ex){ex=document.createElement("div");ex.id="fsStrip";ex.innerHTML=strip(f);}
+ else if(ex.getAttribute("data-k")!==f.key){ex.innerHTML=strip(f);ex.setAttribute("data-k",f.key);}
+ hd.after(ex); // after() existing node ko move karta hai — duplicate impossible
+}
 function boot(){var f=cur();document.documentElement.style.setProperty("--fsA",f.accent);fx=f.fx;shown=f.key;size();go();ensure();var v=document.getElementById("view");if(v)new MutationObserver(ensure).observe(v,{childList:true});setInterval(ensure,4000);}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 })();

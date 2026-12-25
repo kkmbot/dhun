@@ -1409,3 +1409,20 @@ html.lite #app::before,html.lite #np::after,html.lite .greet::after{display:none
 #updOv .updCard small{color:#c9beea;font-size:13px;line-height:1.5}
 #updOv .updGo{width:100%;padding:12px;border-radius:14px;border:0;background:linear-gradient(90deg,#7c4dff,#ff80ab);color:#fff;font-weight:600;font-size:15px}
 #updOv .updLater{width:100%;padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:none;color:#e8e2f5;font-size:14px}
+
+/* ===== v2.1: For You tile + update progress + naye subtle animations (purani animations untouched) ===== */
+.fyCard{display:flex;align-items:center;gap:12px;width:calc(100% - 12px);margin:2px 6px 12px;padding:14px 16px;border-radius:18px;background:linear-gradient(135deg,rgba(124,77,255,.30),rgba(255,128,171,.16) 60%,rgba(124,77,255,.10));border:1px solid rgba(164,120,255,.35);color:#fff;text-align:left;animation:fyIn .5s cubic-bezier(.22,1,.36,1) both}
+.fyCard .fyL{flex:1;min-width:0}
+.fyCard b{display:block;font-size:16px;font-weight:700}
+.fyCard small{display:block;color:rgba(255,255,255,.62);font-size:12px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fyCard .fyGo{width:38px;height:38px;border-radius:50%;background:rgba(164,120,255,.35);display:grid;place-items:center;flex:none}
+.fyCard:active{transform:scale(.97)}
+@keyframes fyIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.updBar{height:4px;border-radius:4px;background:rgba(255,255,255,.14);margin:10px 0 2px;overflow:hidden}
+.updBar i{display:block;height:100%;width:0;background:var(--acc,#a478ff);border-radius:4px;transition:width .2s}
+@keyframes tabPop{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+.car .tile{transition:transform .15s}
+.car .tile:active{transform:scale(.955)}
+.updCard{animation:fyIn .3s ease both}
+#updOv .updCard{animation:fyIn .3s ease both}
+@media (prefers-reduced-motion:reduce){.fyCard,.updCard{animation:none}#tabs .tabbtn.on svg{animation:none}}
