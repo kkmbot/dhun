@@ -2064,7 +2064,7 @@ function greetData() {
   const subs = GREET_SUB[k];
   return { k, title: name ? title.replace(/ (\S+)$/, `, ${name} $1`) : title, sub: subs[greetSeq % subs.length] };
 }
-function greetHTML() { const g = greetData(); const F = festMeta(); const gar = F && F.ems && F.ems.length ? `<div class="festGarland" data-notr>${F.ems.slice(0, 9).map(e => `<span>${e}</span>`).join("")}</div>` : ""; return `${gar}<div class="greet ${g.k}" data-greet${g.fb ? ` style="--fB:${esc(g.fb)}"` : ""}><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
+function greetHTML() { const g = greetData(); const F = festMeta(); const gar = ""; /* v2.1.2: garland sirf #djStrip (fsStripSync) banata hai — yahan bhi banta tha to home pe 2 line dikhti thi */ return `${gar}<div class="greet ${g.k}" data-greet${g.fb ? ` style="--fB:${esc(g.fb)}"` : ""}><b>${esc(g.title)}</b><small>${esc(g.sub)}</small></div>`; }
 function greetPaint() { const el = view.querySelector("[data-greet]"); if (!el) return; const g = greetData(); el.className = "greet " + g.k; el.querySelector("b").textContent = g.title; el.querySelector("small").textContent = g.sub; }
 const rawRenderHomeV22 = renderHome;
 renderHome = function () {
@@ -5453,7 +5453,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 50, name: "2.1.1" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 51, name: "2.1.2" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5556,6 +5556,7 @@ async function fyBuild(force) { // taste: recently played + liked + downloads ke
   store.set("fyMix", mix);
   return mix;
 }
+let fyBusy = false; // v2.1.2: declare nahi tha -> "Songs for" tile tap pe crash
 document.addEventListener("click", async e => { // For You tile -> mix banao (ya cached) -> shuffle chalao
   const b = e.target.closest("[data-act=fyPlay]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
@@ -5644,7 +5645,7 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
       stripEl.innerHTML = h;
       stripEl.setAttribute("data-f", fk);
     }
-    hd.after(stripEl);
+    if (hd.nextElementSibling !== stripEl) hd.after(stripEl); // sirf tab move karo jab galat jagah ho — warna MutationObserver infinite loop (page hang)
   }
   try { new MutationObserver(() => { try { fsStripSync(window.__fest); } catch (e) {} }).observe(document.getElementById("view") || document.body, { childList: true }); } catch (e) {}
   function apply(f) {
