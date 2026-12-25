@@ -2062,7 +2062,7 @@ const GREET_SUB = {
   night: ["Sone se pehle kuch soft sa? 🌙", "Raat, headphones aur aapke gaane 🎧", "Thoda music, thoda sukoon 🎵", "Aaj kya sunoge? 🎧"],
 };
 let greetSeq = (store.get("greetSeq", 0) + 1) % 1000; store.set("greetSeq", greetSeq);
-function festMeta() { try { const f = (typeof homeData !== "undefined" && homeData && homeData.fest) || null; if (f && f.title) return f; const w = window.__fest; return w && w.title ? w : null; } catch (e) { return null; } }
+function festMeta() { try { if (window.__festChecked) return window.__fest && window.__fest.title ? window.__fest : null; const f = (typeof homeData !== "undefined" && homeData && homeData.fest) || null; if (f && f.title) return f; const w = window.__fest; return w && w.title ? w : null; } catch (e) { return null; } }
 function greetData() {
   const F = festMeta(); // v51: festival chalu to yahi existing card wish dikhata hai (naya card nahi)
   if (F && F.title) return { k: "fest", title: F.title, sub: F.sub, fb: F.b || "" };
@@ -5515,7 +5515,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 66, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 67, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5768,7 +5768,10 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     try { fsStripSync(f); } catch (e) {}
     try { document.dispatchEvent(new CustomEvent("festchange")); } catch (e) {}
   }
-  async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); apply(j && j.fest); } catch (e) {} }
+  async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); window.__festChecked = true; window.__fest = (j && j.fest) || null; festStale(j && j.fest); apply(j && j.fest); } catch (e) {} }
+  function festStale(f) { // v2.0.0: festival khatam -> purani home cache ka "Merry Christmas" card / shelves bhi hatao
+    try { if (typeof homeData === "undefined" || !homeData || !homeData.fest) return; if (f && f.id === homeData.fest.id) return;
+      homeData = null; store.set("homeCache", null); if (typeof curTab === "string" && curTab === "home" && !subView && typeof renderHome === "function") renderHome(); } catch (e) {} }
   check();
   setInterval(check, 30 * 60 * 1000); // har 30 min — festival shuru/hone par khud lagta/hat jata hai
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
