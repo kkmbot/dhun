@@ -1,8 +1,8 @@
 {
-  "versionCode": 49,
-  "versionName": "2.1.0",
+  "versionCode": 50,
+  "versionName": "2.1.1",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🎉 Dhun v2.1.0 — naya glow icon, Songs For You mix, YouTube playlist import, background play, back button, in-app update, better SEO. Sab kuch sync!",
+  "notes": "🔧 Fix: app me search/site chala hi nahi raha tha (kaaran: app ka native glue ud gaya tha), Check for Update wapas, galat update popup + 'package conflicts' error fix, YouTube gaane background me ab sirf sahi match pe switch honge, update modal ke buttons ki styling. Naye glow icons pehle jaise hi hain.",
   "force": false,
-  "bytes": 6500007
+  "bytes": 6500483
 }
