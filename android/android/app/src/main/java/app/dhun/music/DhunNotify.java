@@ -29,15 +29,29 @@ public class DhunNotify {
 
     public static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
+    /** Channel naam/description JS app ki bhasha me bhejta hai; prefs me save rehte hain taaki boot/receiver
+     *  par bhi wahi bhasha mile. Same channel ID par dobara create = naam update (user ki settings safe). */
+    public static void setChannels(Context c, JSONObject ch) {
+        if (ch == null) return;
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (!ch.optString("newName").isEmpty()) e.putString("ch_new_name", ch.optString("newName"));
+        if (!ch.optString("newDesc").isEmpty()) e.putString("ch_new_desc", ch.optString("newDesc"));
+        if (!ch.optString("mixName").isEmpty()) e.putString("ch_mix_name", ch.optString("mixName"));
+        if (!ch.optString("mixDesc").isEmpty()) e.putString("ch_mix_desc", ch.optString("mixDesc"));
+        e.apply();
+        channels(c);
+    }
+
     public static void channels(Context c) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager m = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (m == null) return;
-        NotificationChannel n = new NotificationChannel(CH_NEW, "Naye gaane ⭐", NotificationManager.IMPORTANCE_HIGH);
-        n.setDescription("Follow kiye artist ka naya gaana aate hi khabar");
+        SharedPreferences p = prefs(c);
+        NotificationChannel n = new NotificationChannel(CH_NEW, p.getString("ch_new_name", "Naye gaane ⭐"), NotificationManager.IMPORTANCE_HIGH);
+        n.setDescription(p.getString("ch_new_desc", "Follow kiye artist ka naya gaana aate hi khabar"));
         m.createNotificationChannel(n);
-        NotificationChannel x = new NotificationChannel(CH_MIX, "Daily mix 🎧", NotificationManager.IMPORTANCE_DEFAULT);
-        x.setDescription("Roz ka mix aur continue listening ki yaad");
+        NotificationChannel x = new NotificationChannel(CH_MIX, p.getString("ch_mix_name", "Daily mix 🎧"), NotificationManager.IMPORTANCE_DEFAULT);
+        x.setDescription(p.getString("ch_mix_desc", "Roz ka mix aur continue listening ki yaad"));
         m.createNotificationChannel(x);
     }
 
@@ -63,6 +77,7 @@ public class DhunNotify {
     /** Blocking (image download) — call from a background thread. */
     public static void show(Context c, JSONObject item) {
         try {
+            setChannels(c, item.optJSONObject("channels"));
             channels(c);
             int id = item.optInt("id", 9100);
             String title = item.optString("title", "Dhun 🎧");
@@ -90,8 +105,9 @@ public class DhunNotify {
         } catch (Exception ignored) {}
     }
 
-    public static void schedule(Context c, JSONArray items) {
+    public static void schedule(Context c, JSONArray items, JSONObject ch) {
         try {
+            setChannels(c, ch);
             channels(c);
             prefs(c).edit().putString(K_ITEMS, items.toString()).apply();
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -130,7 +146,7 @@ public class DhunNotify {
     public static void reschedule(Context c) { // boot ke baad
         try {
             String raw = prefs(c).getString(K_ITEMS, null);
-            if (raw != null) schedule(c, new JSONArray(raw));
+            if (raw != null) schedule(c, new JSONArray(raw), null);
         } catch (Exception ignored) {}
     }
 }

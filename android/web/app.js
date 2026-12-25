@@ -2600,6 +2600,7 @@ function setLang(l) {
   trBusy = true; try { trTree(document.body); } finally { trBusy = false; }
   try { rerender(); } catch (e) {}
   try { renderQueue(); } catch (e) {}
+  try { if (window.__dhunNotifLang) window.__dhunNotifLang(); } catch (e) {} // scheduled notifications nayi bhasha me dobara plan
 }
 if (appLang !== "hinglish") { document.documentElement.lang = appLang === "hi" ? "hi" : "en"; trBusy = true; try { trTree(document.body); } finally { trBusy = false; } }
 const T = s => tr(s); // for strings built in code (alerts, share text)
@@ -6025,14 +6026,74 @@ setInterval(() => { if (karaokeOn) karaokeTick(); if (karaokeVocal && !eqRouted)
 }
 window.__dhunKaraoke = { open: () => karaokeToggle(true), close: () => karaokeToggle(false), get on() { return karaokeOn; } };
 
-// ---------- Notifications (Swiggy/Zomato style): rich Hinglish, cap + quiet hours, deep-link ----------
+// ---------- Notifications (Swiggy/Zomato style): rich copy app ki bhasha me, cap + quiet hours, deep-link ----------
+// Copy payload ban-te waqt hi appLang me hoti hai (native/web ko ready text jata hai) — bhasha badle to
+// setLang -> window.__dhunNotifLang pending alarms ko unhi IDs par nayi bhasha me dobara schedule karta hai.
 const extras = () => (window.DhunNative && window.DhunNative.extras) || null;
-const NOTIF_COPY = [
-  a => [`🎧 ${a} ka mood ban raha hai?`, `Aapke pasandida gaane ready hain — ek tap aur dhun shuru!`, "▶️ Suno abhi"],
-  a => [`🔥 Aaj ka mix taiyaar hai!`, `${a} aur aapke favourites — bina soche play dabao, baaki Dhun sambhal lega.`, "▶️ Mix chalao"],
-  a => [`😌 Thoda sukoon chahiye?`, `${a} ke gaane aapka wait kar rahe hain. Chai banao, gaana hum lagate hain ☕`, "▶️ Play karo"],
-  a => [`🎶 Gaana bhool gaye kya?`, `Kal wala mood phir se — ${a} se shuruaat karte hain, aage Dhun khud chalayega.`, "▶️ Wapas suno"],
-];
+const NOTIF_COPY = {
+  hinglish: [
+    a => [`🎧 ${a} ka mood ban raha hai?`, `Aapke pasandida gaane ready hain — ek tap aur dhun shuru!`, "▶️ Suno abhi"],
+    a => [`🔥 Aaj ka mix taiyaar hai!`, `${a} aur aapke favourites — bina soche play dabao, baaki Dhun sambhal lega.`, "▶️ Mix chalao"],
+    a => [`😌 Thoda sukoon chahiye?`, `${a} ke gaane aapka wait kar rahe hain. Chai banao, gaana hum lagate hain ☕`, "▶️ Play karo"],
+    a => [`🎶 Gaana bhool gaye kya?`, `Kal wala mood phir se — ${a} se shuruaat karte hain, aage Dhun khud chalayega.`, "▶️ Wapas suno"],
+  ],
+  hi: [
+    a => [`🎧 ${a} का मूड बन रहा है?`, `आपके पसंदीदा गाने तैयार हैं — एक टैप और धुन शुरू!`, "▶️ अभी सुनें"],
+    a => [`🔥 आज का मिक्स तैयार है!`, `${a} और आपके पसंदीदा गाने — बिना सोचे प्ले दबाएँ, बाकी धुन संभाल लेगी।`, "▶️ मिक्स चलाएँ"],
+    a => [`😌 थोड़ा सुकून चाहिए?`, `${a} के गाने आपका इंतज़ार कर रहे हैं। चाय बनाइए, गाना हम लगाते हैं ☕`, "▶️ प्ले करें"],
+    a => [`🎶 गाना भूल गए क्या?`, `कल वाला मूड फिर से — ${a} से शुरुआत करते हैं, आगे धुन खुद चलाएगी।`, "▶️ फिर सुनें"],
+  ],
+  en: [
+    a => [`🎧 In the mood for ${a}?`, `Your favourite songs are ready — one tap and the music begins!`, "▶️ Listen now"],
+    a => [`🔥 Today's mix is ready!`, `${a} and your favourites — just hit play, Dhun will handle the rest.`, "▶️ Play the mix"],
+    a => [`😌 Need a little calm?`, `Songs by ${a} are waiting for you. Make some tea, we'll queue the music ☕`, "▶️ Play"],
+    a => [`🎶 Missing your music?`, `Yesterday's mood, again — starting with ${a}, then Dhun keeps it going.`, "▶️ Listen again"],
+  ],
+};
+const NOTIF_STR = {
+  hinglish: {
+    contTitle: t => `▶️ Wahi gaana, wahi mood — “${t}”`, contBody: a => `${a} · Jahan chhoda tha, wahin se shuru karte hain 🎧`, contAction: "▶️ Wapas suno",
+    yourArtist: "Aapke artist", newTitle: a => `⭐ ${a} ka naya gaana!`, newBody: t => `🎵 “${t}” aa gaya hai — sabse pehle aap suno!`,
+    newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nTap karo aur Dhun pe turant suno 🎧`, newAction: "▶️ Suno abhi",
+    head: "Notifications 🔔", row: "Dhun notifications",
+    onSmall: "On: naye gaane + daily mix ki khabar (din me 1-2 hi, raat ko band)", offSmall: "Off: koi notification nahi aayega",
+    note: "Follow kiye artist ka naya gaana aate hi khabar milegi. Spam nahi — raat 10 se subah 8 tak chup.",
+    permOff: "Notification permission band hai — phone settings se on karo", onToast: "🔔 Notifications on!",
+    onWeb: "🔔 Notifications on! (tab khula rahe to khabar milegi)", browserBlocked: "Browser ne notification roka hai",
+    browserNo: "Is browser me notifications nahi chalte", offToast: "Notifications band",
+    chNew: "Naye gaane ⭐", chNewDesc: "Follow kiye artist ka naya gaana aate hi khabar",
+    chMix: "Daily mix 🎧", chMixDesc: "Roz ka mix aur continue listening ki yaad",
+  },
+  hi: {
+    contTitle: t => `▶️ वही गाना, वही मूड — “${t}”`, contBody: a => `${a} · जहाँ छोड़ा था, वहीं से शुरू करते हैं 🎧`, contAction: "▶️ फिर सुनें",
+    yourArtist: "आपके कलाकार", newTitle: a => `⭐ ${a} का नया गाना!`, newBody: t => `🎵 “${t}” आ गया है — सबसे पहले आप सुनें!`,
+    newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nटैप करें और धुन पर तुरंत सुनें 🎧`, newAction: "▶️ अभी सुनें",
+    head: "सूचनाएँ 🔔", row: "धुन सूचनाएँ",
+    onSmall: "चालू: नए गाने + रोज़ के मिक्स की ख़बर (दिन में 1–2 ही, रात को बंद)", offSmall: "बंद: कोई सूचना नहीं आएगी",
+    note: "फ़ॉलो किए कलाकार का नया गाना आते ही ख़बर मिलेगी। स्पैम नहीं — रात 10 से सुबह 8 तक चुप।",
+    permOff: "सूचना की अनुमति बंद है — फ़ोन सेटिंग्स से चालू करें", onToast: "🔔 सूचनाएँ चालू!",
+    onWeb: "🔔 सूचनाएँ चालू! (टैब खुला रहे तो ख़बर मिलेगी)", browserBlocked: "ब्राउज़र ने सूचना रोक दी है",
+    browserNo: "इस ब्राउज़र में सूचनाएँ नहीं चलतीं", offToast: "सूचनाएँ बंद",
+    chNew: "नए गाने ⭐", chNewDesc: "फ़ॉलो किए कलाकार का नया गाना आते ही ख़बर",
+    chMix: "रोज़ का मिक्स 🎧", chMixDesc: "रोज़ का मिक्स और अधूरा गाना जारी रखने की याद",
+  },
+  en: {
+    contTitle: t => `▶️ Same song, same mood — “${t}”`, contBody: a => `${a} · Picking up right where you left off 🎧`, contAction: "▶️ Resume",
+    yourArtist: "your artist", newTitle: a => `⭐ New song from ${a}!`, newBody: t => `🎵 “${t}” is out — be the first to hear it!`,
+    newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nTap to listen instantly on Dhun 🎧`, newAction: "▶️ Listen now",
+    head: "Notifications 🔔", row: "Dhun notifications",
+    onSmall: "On: new songs + daily mix updates (just 1–2 a day, quiet at night)", offSmall: "Off: you won't get any notifications",
+    note: "Get notified the moment an artist you follow drops a new song. No spam — quiet from 10 PM to 8 AM.",
+    permOff: "Notification permission is off — turn it on in phone settings", onToast: "🔔 Notifications on!",
+    onWeb: "🔔 Notifications on! (you'll get updates while the tab stays open)", browserBlocked: "The browser blocked notifications",
+    browserNo: "Notifications don't work in this browser", offToast: "Notifications off",
+    chNew: "New songs ⭐", chNewDesc: "A heads-up the moment an artist you follow drops a new song",
+    chMix: "Daily mix 🎧", chMixDesc: "Your daily mix and continue-listening reminders",
+  },
+};
+const notifStr = () => NOTIF_STR[appLang] || NOTIF_STR.en;
+const notifChannelsPayload = () => { const L = notifStr(); return { newName: L.chNew, newDesc: L.chNewDesc, mixName: L.chMix, mixDesc: L.chMixDesc }; };
+function notifChannels() { const ex = extras(); if (ex && ex.notifyChannels) ex.notifyChannels(notifChannelsPayload()).catch(() => {}); }
 function notifArtist() {
   const pinned = follows.filter(a => a.pin); if (pinned.length) return pinned[0].name;
   if (follows.length) return follows[0].name;
@@ -6041,20 +6102,28 @@ function notifArtist() {
 function notifNextAt(hour, addDays) { const d = new Date(); d.setDate(d.getDate() + (addDays || 0)); d.setHours(hour, 5, 0, 0); if (d.getTime() <= Date.now() + 10 * 60e3) d.setDate(d.getDate() + 1); return d.getTime(); }
 function notifPlan() {
   const ex = extras(); if (!ex || cfg.notify === false) return;
+  const L = notifStr(), copy = NOTIF_COPY[appLang] || NOTIF_COPY.en;
   const day = Math.floor(Date.now() / 86400e3);
-  const mk = (id, at, i) => { const c = NOTIF_COPY[(day + i) % NOTIF_COPY.length](notifArtist()); const cont = recent[0]; const deep = i === 0 && cont ? { type: "song", id: cont.id } : { type: "mix" }; const title = i === 0 && cont ? `▶️ Wahi gaana, wahi mood — “${cont.title}”` : c[0]; const body = i === 0 && cont ? `${cont.artist} · Jahan chhoda tha, wahin se shuru karte hain 🎧` : c[1]; return { id, at, title, body, big: body + "\n\nDhun — Feel Every Beat 🎵", image: (cont && cont.thumb) || "", action: c[2], deep, channel: "mix" }; };
-  ex.notifySchedule({ items: [mk(9101, notifNextAt(19, 0), 0), mk(9102, notifNextAt(9, 1), 1)] }).catch(() => {});
+  const mk = (id, at, i) => { const c = copy[(day + i) % copy.length](notifArtist()); const cont = recent[0]; const deep = i === 0 && cont ? { type: "song", id: cont.id } : { type: "mix" }; const title = i === 0 && cont ? L.contTitle(cont.title) : c[0]; const body = i === 0 && cont ? L.contBody(cont.artist) : c[1]; const action = i === 0 && cont ? L.contAction : c[2]; return { id, at, title, body, big: body + "\n\nDhun — Feel Every Beat 🎵", image: (cont && cont.thumb) || "", action, deep, channel: "mix" }; };
+  ex.notifySchedule({ items: [mk(9101, notifNextAt(19, 0), 0), mk(9102, notifNextAt(9, 1), 1)], channels: notifChannelsPayload() }).catch(() => {});
 }
 function notifNewRelease() { // followed/pinned artist ka naya gaana -> rich notification (din me max 2, raat 10–subah 8 band)
   try {
-    const ex = extras(); if (!ex || cfg.notify === false) return;
+    if (cfg.notify === false) return;
+    const ex = extras();
+    const webOK = !ex && "Notification" in window && Notification.permission === "granted";
+    if (!ex && !webOK) return;
     const h = new Date().getHours(); if (h >= 22 || h < 8) return;
+    const L = notifStr();
     const items = (relData && relData.items) || [];
     const seen = new Set(store.get("notifRelSeen", []));
     const today = dayKey(); const sent = store.get("notifRelDay", {});
     const fresh = items.filter(x => x.isNew && !seen.has(x.id)).sort((a, b) => (isPinned(b.aid) - isPinned(a.aid)));
     for (const x of fresh.slice(0, Math.max(0, 2 - (sent[today] || 0)))) {
-      ex.notifyShow({ id: 9200 + (parseInt(String(x.id).slice(-4), 10) || 0) % 500, title: `⭐ ${x.aname || x.artist || "Aapke artist"} ka naya gaana!`, body: `🎵 “${x.title}” aa gaya hai — sabse pehle aap suno!`, big: `🎵 “${x.title}”\n👤 ${x.aname || x.artist || ""}\n\nTap karo aur Dhun pe turant suno 🎧`, image: x.image || "", action: "▶️ Suno abhi", deep: { type: "album", id: x.id }, channel: "new" }).catch(() => {});
+      const artist = x.aname || x.artist || L.yourArtist;
+      const payload = { id: 9200 + (parseInt(String(x.id).slice(-4), 10) || 0) % 500, title: L.newTitle(artist), body: L.newBody(x.title), big: L.newBig(x.title, x.aname || x.artist || ""), image: x.image || "", action: L.newAction, deep: { type: "album", id: x.id }, channel: "new", channels: notifChannelsPayload() };
+      if (ex) ex.notifyShow(payload).catch(() => {});
+      else { const n = new Notification(payload.title, { body: payload.body, icon: "/icon-192.png", image: payload.image || undefined, tag: "dhun-rel-" + x.id }); n.onclick = () => { try { window.focus(); } catch (e) {} deepOpen(payload.deep); n.close(); }; }
       seen.add(x.id); sent[today] = (sent[today] || 0) + 1;
     }
     fresh.forEach(x => seen.add(x.id));
@@ -6062,6 +6131,8 @@ function notifNewRelease() { // followed/pinned artist ka naya gaana -> rich not
   } catch (e) {}
 }
 setInterval(notifNewRelease, 10 * 60e3); setTimeout(notifNewRelease, 20000);
+window.__dhunNotifLang = () => { try { notifChannels(); } catch (e) {} try { notifPlan(); } catch (e) {} };
+window.__dhunNotif = { copy: NOTIF_COPY, str: NOTIF_STR };
 function deepOpen(deep) {
   try {
     if (!deep || !deep.type) return;
@@ -6077,9 +6148,9 @@ function deepOpen(deep) {
     const r = rawRenderLibraryX.apply(this, arguments);
     try {
       if (subView === "settings" && !view.querySelector("[data-act=notifyTg]")) {
-        const on = cfg.notify !== false;
+        const on = cfg.notify !== false, L = notifStr();
         const tmp = document.createElement("div");
-        tmp.innerHTML = `<h2>Notifications 🔔</h2><div class="setCard"><button class="setRow" data-act="notifyTg"><span><b>Dhun notifications</b><small>${on ? "On: naye gaane + daily mix ki khabar (din me 1-2 hi, raat ko band)" : "Off: koi notification nahi aayega"}</small></span><i class="sw${on ? " on" : ""}"></i></button><div class="setNote">Follow kiye artist ka naya gaana aate hi khabar milegi. Spam nahi — raat 10 se subah 8 tak chup.</div></div>`;
+        tmp.innerHTML = `<h2>${L.head}</h2><div class="setCard"><button class="setRow" data-act="notifyTg"><span><b>${L.row}</b><small>${on ? L.onSmall : L.offSmall}</small></span><i class="sw${on ? " on" : ""}"></i></button><div class="setNote">${L.note}</div></div>`;
         const foot = view.querySelector(".dhunFoot") || view.querySelector(".verTag");
         if (foot) foot.before(...tmp.childNodes); else view.append(...tmp.childNodes);
       }
@@ -6090,14 +6161,14 @@ function deepOpen(deep) {
 view.addEventListener("click", async e => {
   const b = e.target.closest("[data-act=notifyTg]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  const on = cfg.notify === false;
+  const on = cfg.notify === false, L = notifStr();
   cfg.notify = on; saveCfg();
   if (on) {
     const ex = extras();
-    if (ex) { const r = await ex.notifyPerm(true).catch(() => null); if (r && r.granted === false && !r.asked) toast("Notification permission band hai — phone settings se on karo"); else toast("🔔 Notifications on!"); notifPlan(); }
-    else if ("Notification" in window) { const p = await Notification.requestPermission().catch(() => "denied"); toast(p === "granted" ? "🔔 Notifications on! (tab khula rahe to khabar milegi)" : "Browser ne notification roka hai"); }
-    else toast("Is browser me notifications nahi chalte");
-  } else { const ex = extras(); if (ex) ex.notifyCancel().catch(() => {}); toast("Notifications band"); }
+    if (ex) { const r = await ex.notifyPerm(true).catch(() => null); if (r && r.granted === false && !r.asked) toast(L.permOff); else toast(L.onToast); notifChannels(); notifPlan(); }
+    else if ("Notification" in window) { const p = await Notification.requestPermission().catch(() => "denied"); toast(p === "granted" ? L.onWeb : L.browserBlocked); }
+    else toast(L.browserNo);
+  } else { const ex = extras(); if (ex) ex.notifyCancel().catch(() => {}); toast(L.offToast); }
   rerender();
 }, true);
 

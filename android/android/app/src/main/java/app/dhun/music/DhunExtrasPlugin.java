@@ -110,9 +110,18 @@ public class DhunExtrasPlugin extends Plugin {
     @PluginMethod public void notifySchedule(PluginCall call) {
         try {
             JSArray items = call.getArray("items");
-            DhunNotify.schedule(getContext(), items == null ? new JSONArray() : new JSONArray(items.toString()));
+            JSObject ch = call.getObject("channels");
+            DhunNotify.schedule(getContext(), items == null ? new JSONArray() : new JSONArray(items.toString()),
+                ch == null ? null : new JSONObject(ch.toString()));
             call.resolve();
         } catch (Exception e) { call.reject("schedule: " + e.getMessage()); }
+    }
+
+    @PluginMethod public void notifyChannels(PluginCall call) {
+        try {
+            DhunNotify.setChannels(getContext(), new JSONObject(call.getData().toString()));
+            call.resolve();
+        } catch (Exception e) { call.reject("channels: " + e.getMessage()); }
     }
 
     @PluginMethod public void notifyShow(PluginCall call) {
