@@ -1,8 +1,8 @@
 {
-  "versionCode": 50,
-  "versionName": "2.1.1",
+  "versionCode": 52,
+  "versionName": "2.1.3",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🔧 Fix: website/app khulte hi hang ho jaati thi (Christmas garland ka loop), home pe garland 2 baar dikhna, aur 'Songs for' tile tap pe crash — sab theek.",
+  "notes": "🔑 Ek baar ka kaam: purana Dhun uninstall karo, phir ye naya APK install karo. Iske baad har agla update seedha install hoga — 'existing package' wala error hamesha ke liye khatam (permanent signing key lag gayi).",
   "force": false,
   "bytes": 6500483
 }
