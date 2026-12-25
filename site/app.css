@@ -1471,3 +1471,10 @@ body.amxOn #npArtWrap{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 60px -10
 .amxMiniPill{position:fixed;z-index:42;display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;background:rgba(20,18,28,.62);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1px solid rgba(255,255,255,.18);font:600 12.5px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif;letter-spacing:.02em;color:#fff;pointer-events:none;opacity:0;transform:translateY(6px) scale(.92);transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
 .amxMiniPill.go{opacity:1;transform:translateY(0) scale(1)}
 @media (prefers-reduced-motion:reduce){#npQ.amxMixing span,#npArt.amxIn,.npMeta.amxMetaIn{animation:none}.amxOldArt,.amxBgOld{transition:none;opacity:0}}
+/* v2.0.0 sweep: carousels snap ke baad left padding chhup jata tha (pehla tile screen ke kinare chipak jata) */
+.car{scroll-padding-inline:20px}
+/* v2.0.0 sweep: "Make it an app" banner me × text ke upar aa raha tha */
+.install{padding-right:44px}
+/* v2.0.0 sweep: Library list ke naam ek line me (icon ki width alag thi to text aage-peeche) */
+.libLinks button>:first-child:not(span):not(:only-child),.libLinks a.dealRow>:first-child:not(span):not(:only-child){flex:0 0 48px;width:48px;display:flex;justify-content:center;align-items:center}
+.libLinks button.impRow .impLogos{flex:0 0 48px;width:48px;min-width:48px}
