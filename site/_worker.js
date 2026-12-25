@@ -1645,7 +1645,7 @@ async function songInfoOf(id) {
   memSet(k, o, 6 * 3600); return o;
 }
 let folReady = null;
-function folDb(env) { const d = env.DB; if (!folReady) folReady = d.batch([d.prepare("CREATE TABLE IF NOT EXISTS fol (cid TEXT, aid TEXT, name TEXT, at INTEGER, PRIMARY KEY (cid, aid))"), d.prepare("CREATE INDEX IF NOT EXISTS fol_aid ON fol (aid)")]).catch(e => { folReady = null; throw e; }); return folReady.then(() => d); }
+function folDb(env) { const d = env.DB; if (!folReady) folReady = d.batch([d.prepare("CREATE TABLE IF NOT EXISTS fol (cid TEXT, aid TEXT, name TEXT, at INTEGER, pin INTEGER DEFAULT 0, PRIMARY KEY (cid, aid))"), d.prepare("CREATE INDEX IF NOT EXISTS fol_aid ON fol (aid)")]).then(() => d.prepare("ALTER TABLE fol ADD COLUMN pin INTEGER DEFAULT 0").run().catch(() => {})).catch(e => { folReady = null; throw e; }); return folReady.then(() => d); }
 async function userFollow(env, ctx, body) {
   const d = await db(env); const u = await userOf(d, body.c, ctx);
   if (!u || !u.chat_id || !u.linked) return J({ error: "not_linked" }, 401);
@@ -1653,11 +1653,11 @@ async function userFollow(env, ctx, body) {
   if (body.op === "put" && Array.isArray(body.list)) {
     const list = body.list.filter(a => a && /^\d{1,12}$/.test(String(a.id))).slice(0, 300);
     const st = [f.prepare("DELETE FROM fol WHERE cid = ?").bind(cid)];
-    for (const a of list) st.push(f.prepare("INSERT OR REPLACE INTO fol (cid, aid, name, at) VALUES (?, ?, ?, ?)").bind(cid, String(a.id), String(a.name || "").slice(0, 120), Date.now()));
+    for (const a of list) st.push(f.prepare("INSERT OR REPLACE INTO fol (cid, aid, name, at, pin) VALUES (?, ?, ?, ?, ?)").bind(cid, String(a.id), String(a.name || "").slice(0, 120), Date.now(), a.pin ? 1 : 0));
     await f.batch(st);
   }
-  const r = await f.prepare("SELECT aid, name FROM fol WHERE cid = ? ORDER BY at DESC").bind(cid).all();
-  return J({ ok: true, list: (r.results || []).map(x => ({ id: x.aid, name: x.name })) });
+  const r = await f.prepare("SELECT aid, name, pin FROM fol WHERE cid = ? ORDER BY pin DESC, at DESC").bind(cid).all();
+  return J({ ok: true, list: (r.results || []).map(x => ({ id: x.aid, name: x.name, pin: x.pin ? 1 : 0 })) });
 }
 async function artistReleases(aid) { // newest releases (albums / singles) of one artist
   const d = await sv("artist.getArtistPageDetails", { artistId: aid, n_song: "1", n_album: "1", page: "0", sort_order: "desc", category: "latest" });
@@ -1917,6 +1917,117 @@ async function guestShelves(arts, langs) {
   if (out) memSet(ck, out, 3 * 3600); return out;
 }
 
+
+// ---------- v2.0.0: playlist search + bol (lyrics) search + crash report bot admin ----------
+// Playlist search: catalog (JioSaavn) playlists for the query — app apni playlists khud mila leta hai.
+async function svPlaylistsSearch(q) {
+  const k = "pls:" + arNorm(q); const h = memGet(k); if (h) return h;
+  const j = await sv("search.getPlaylistResults", { q, n: "12", p: "1" });
+  const seen = new Set(), out = [];
+  for (const x of (j && j.results) || []) { const p = svPl(x); if (p && p.title && p.image && !seen.has(p.id)) { seen.add(p.id); out.push(p); } }
+  const r = out.slice(0, 10); if (r.length) memSet(k, r, 3600); return r;
+}
+// Bol search: user gaane ke bol likhta hai, sahi gaana aana chahiye. Candidates Saavn + YTM search se,
+// phir har candidate ke asal lyrics se phrase verify karke rank — exact bol match sabse upar.
+const lyrFold = s => {
+  let t = String(s || "");
+  if (/[\u0900-\u097F\u0A00-\u0A7F]/.test(t)) t = romanIndic(t);
+  return t.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/aa/g, "a").replace(/ee/g, "i").replace(/oo/g, "u")
+    .replace(/ph/g, "f").replace(/w/g, "v").replace(/z/g, "j").replace(/q/g, "k")
+    .replace(/chh/g, "ch").replace(/([bcdgjkpt])h/g, "$1").replace(/sh/g, "s")
+    .replace(/(.)\1+/g, "$1").replace(/\s+/g, " ").trim();
+};
+function lyrScore(q, text) { // -> {score 0..120, line, exact}
+  const qf = lyrFold(q), qt = qf.split(" ").filter(Boolean);
+  if (qt.length < 2 || !text) return { score: 0, line: "", exact: false };
+  let best = { score: 0, line: "", exact: false };
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.replace(/\[[^\]]*\]/g, "").replace(/<[^>]*>/g, "").trim();
+    if (!line) continue;
+    const lf = lyrFold(line); if (!lf) continue;
+    if (lf.includes(qf)) return { score: 120, line: line.slice(0, 140), exact: true };
+    const lt = new Set(lf.split(" "));
+    let hit = 0; for (const w of qt) if (lt.has(w)) hit++;
+    let run = 0, cur = 0; const la = lf.split(" ");
+    for (let i = 0; i < qt.length; i++) { cur = la.includes(qt[i]) && (i === 0 || la.indexOf(qt[i]) > la.indexOf(qt[i - 1])) ? cur + 1 : (lt.has(qt[i]) ? 1 : 0); run = Math.max(run, cur); }
+    const sc = Math.round((hit / qt.length) * 70 + (run / qt.length) * 40);
+    if (sc > best.score) best = { score: sc, line: line.slice(0, 140), exact: false };
+  }
+  return best;
+}
+async function lyrSearch(q, ctx) {
+  const words = q.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 3) return { items: [] };
+  const k = "lyrs:" + lyrFold(q); const h = memGet(k); if (h) return h;
+  const cand = [], seen = new Set();
+  const add = t => { if (!t || !t.id) return; const sk = songKey(t); if (seen.has(t.id) || seen.has(sk)) return; seen.add(t.id); seen.add(sk); cand.push(t); };
+  const jobs = [
+    svSearch(q, 20).then(l => l.slice(0, 8).forEach(add)).catch(() => {}),
+    svSearch(words.slice(0, 4).join(" "), 10).then(l => l.slice(0, 4).forEach(add)).catch(() => {}),
+    svSearch([...words].sort((a, b) => b.length - a.length).slice(0, 3).join(" "), 10).then(l => l.slice(0, 4).forEach(add)).catch(() => {}),
+    searchYTM(q, "songs").then(async l => { // YTM bol samajhta hai — uske title se Saavn copy lao
+      const titles = [];
+      for (const x of (l || []).slice(0, 6)) {
+        const tt = lyrClean(x.title || "");
+        if (!tt || tt.length > 60 || /status|whatsapp|lyrics|full song|video/i.test(tt)) continue;
+        if (lyrFold(tt).split(" ").filter(w => lyrFold(q).includes(w)).length >= Math.min(4, words.length)) continue; // title hi bol hai, gaana nahi
+        titles.push(tt + " " + String(x.artist || "").split(",")[0]);
+        if (titles.length >= 3) break;
+      }
+      await Promise.all(titles.map(t => svSearch(t, 5).then(r => add(r[0])).catch(() => {})));
+    }).catch(() => {}),
+  ];
+  await Promise.all(jobs);
+  const top = cand.slice(0, 12);
+  const scored = await Promise.all(top.map(async (t, i) => {
+    let s = { score: 0, line: "", exact: false };
+    try { const L = await getLyrics({ id: t.src === "saavn" ? t.id : "", title: t.title, artist: t.artist, dur: t.dur }, ctx); s = lyrScore(q, (L && (L.plain || L.synced)) || ""); } catch (e) {}
+    const titleHit = lyrFold(t.title).split(" ").filter(w => w.length > 2 && lyrFold(q).split(" ").includes(w)).length;
+    const verPen = /lo-?fi|slowed|reverb|sped up|remix|8d|instrumental|karaoke/i.test(t.title) && !/lo-?fi|slowed|reverb|sped|remix|8d/i.test(q) ? 18 : 0; // original upar, copy neeche
+    return { t, i, ...s, score: s.score + Math.min(10, titleHit * 3) - verPen };
+  }));
+  const items = scored.filter(x => x.score >= 50).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 6)
+    .map(x => ({ ...x.t, lyr: { line: x.line, exact: x.exact, score: x.score } }));
+  const out = { items };
+  if (items.length) memSet(k, out, 6 * 3600);
+  return out;
+}
+// Crash report: app -> yahan -> bot admin ko Telegram. Dedupe + rate-limit + size cap, koi PII/secret nahi,
+// jawab hamesha {ok:true} (spam/relay ke liye koi signal nahi).
+const crashSeen = new Map(), crashIp = new Map(); let crashGlobal = { at: 0, n: 0 };
+const crashClean = (s, n) => scrub(String(s || "")).replace(/\b\d{6,}:[A-Za-z0-9_-]{20,}\b/g, "***").replace(/\b[A-Za-z0-9+/=_-]{40,}\b/g, "***").replace(/https?:\/\/\S+/g, "[url]").slice(0, n);
+async function crashRoute(req) {
+  if (req.method !== "POST") return J({ ok: true });
+  let raw = ""; try { raw = await req.text(); } catch (e) { return J({ ok: true }); }
+  if (!raw || raw.length > 9000) return J({ ok: true });
+  let b = {}; try { b = JSON.parse(raw); } catch (e) { return J({ ok: true }); }
+  const msg = crashClean(b.msg, 300); if (!msg) return J({ ok: true });
+  const now = Date.now();
+  const ip = clientIP(req);
+  const ipHits = (crashIp.get(ip) || []).filter(t => now - t < 3600e3);
+  if (ipHits.length >= 5) return J({ ok: true });
+  if (now - crashGlobal.at > 3600e3) crashGlobal = { at: now, n: 0 };
+  if (crashGlobal.n >= 30) return J({ ok: true });
+  const stack = crashClean(b.stack, 1400);
+  const hash = (msg + "|" + (stack.split("\n")[1] || "")).slice(0, 200);
+  if (crashSeen.has(hash) && now - crashSeen.get(hash) < 6 * 3600e3) return J({ ok: true });
+  crashSeen.set(hash, now); if (crashSeen.size > 300) crashSeen.delete(crashSeen.keys().next().value);
+  ipHits.push(now); crashIp.set(ip, ipHits); if (crashIp.size > 500) crashIp.delete(crashIp.keys().next().value);
+  crashGlobal.n++;
+  if (TG_TOKEN && TG_ADMIN) {
+    const text = ["🚨 Dhun crash report",
+      "Version: " + crashClean(b.ver, 40) + (b.code ? " (" + crashClean(b.code, 12) + ")" : ""),
+      "Platform: " + crashClean(b.pf, 60),
+      "Screen: " + crashClean(b.screen, 80),
+      "Time: " + new Date(now).toISOString(),
+      "", msg, stack ? "\n" + stack : ""].join("\n").slice(0, 3500);
+    await tg("sendMessage", { chat_id: TG_ADMIN, text, disable_web_page_preview: true }).catch(() => {});
+  }
+  return J({ ok: true });
+}
+
 export default {
   async fetch(req, env, ctx) {
     loadConfig(env, req);
@@ -1951,6 +2062,9 @@ export default {
       if (req.method === "OPTIONS" && p.startsWith("/api/import")) return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
       if (p === "/api/deals") { let o; try { o = await getDeals(env, ctx); } catch (e) { o = { channel: dealsChannel(env), join: "https://t.me/" + dealsChannel(env), items: [] }; } return J(o, 200, 300); }
       if (p === "/dhun.apk") { const r = await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", u), req)); const h = new Headers(r.headers); h.set("content-type", "application/vnd.android.package-archive"); h.set("content-disposition", 'attachment; filename="Dhun.apk"'); h.set("cache-control", "no-cache"); h.set("access-control-allow-origin", "*"); return new Response(r.body, { status: r.status, headers: h }); }
+      if (p === "/api/crash") return await crashRoute(req); // v2.0.0: crash report -> bot admin
+      if (p === "/api/playlists") { if (!q) return J({ items: [] }); try { return J({ items: await svPlaylistsSearch(q) }, 200, 1800); } catch (e) { return J({ items: [] }); } }
+      if (p === "/api/lyrsearch") { if (!q) return J({ items: [] }); try { return J(await lyrSearch(q, ctx), 200, 3600); } catch (e) { return J({ items: [] }); } }
       if (p === "/api/artists") { if (!q) return J({ items: [], albums: [] }); const [ar, al] = await Promise.all([svArtists(q).catch(() => []), svAlbumsSearch(q).catch(() => [])]); return J({ items: ar, albums: al }, 200, ar.length || al.length ? 3600 : 0); }
       if (p === "/api/artist") { // ?id=<JioSaavn artist id> or ?name=<artist name> -> {id,name,image,followers,items:[up to 300 tracks]}
         const nm = (u.searchParams.get("name") || "").slice(0, 120);

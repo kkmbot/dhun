@@ -53,7 +53,7 @@ let recapPeriod = store.get("recapPeriod", "week");
 const RECAP = { week: [7, "Week"], month: [30, "Month"], year: [365, "Year"] };
 const cap1 = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const IMP_BASE = /(^|\.)tab\.bot$/.test(location.hostname) ? "" : "https://dhun-13e3b1.92.4.67.188.sslip.io"; // the Android app has no own server
-const slim = t => { const o = { id: t.id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || 0, thumb: t.thumb }; if (t.src) o.src = t.src; if (t.url) o.url = t.url; if (t.sid) o.sid = t.sid; if (t.tg) o.tg = 1; if (t.src) o.src = t.src; return o; };
+const slim = t => { const o = { id: t.id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || 0, thumb: t.thumb }; if (t.src) o.src = t.src; if (t.url) o.url = t.url; if (t.sid) o.sid = t.sid; if (t.tg) o.tg = 1; return o; };
 const isLiked = id => liked.some(t => t.id === id);
 function toggleLike(t) {
   if (isLiked(t.id)) { liked = liked.filter(x => x.id !== t.id); toast("Removed from Liked Songs"); }
@@ -306,7 +306,7 @@ view.addEventListener("click", e => {
     if (a === "q") { cfg[act.dataset.k] = act.dataset.v; saveCfg(); applyQualityNow(); return rerender(); }
     const pl = subView && getPlaylist(subView);
     if (a === "plPlay" && pl) return playList(pl.tracks, 0);
-    if (a === "plShuffle" && pl) { shuffle = true; syncModes(); return playList(shuffled(pl.tracks), 0); }
+    if (a === "plShuffle" && pl) { shuffle = true; syncModes(); return playList(smartOrder(pl.tracks, pl.tracks[0]), 0); }
     if (a === "renamePl" && pl) { const n = prompt("Playlist name", pl.name); if (n && n.trim()) { pl.name = n.trim(); store.set("playlists", playlists); rerender(); } return; }
     if (a === "deletePl" && pl) { if (confirm(`Delete “${pl.name}”?`)) { playlists = playlists.filter(p => p.id !== pl.id); store.set("playlists", playlists); subView = null; rerender(); } return; }
   }
@@ -670,7 +670,7 @@ async function startRadio(t) {
   toast("📻 Radio shuru ho raha hai…");
   if (keepCur(t)) { queue = [queue[qi]]; qi = 0; autoplayAdded = new Set(); saveQ(); keepPlaying(); } // same song keeps playing from where it is
   else playList([t], 0);
-  try { const d = await api(radioURL(t) + "&long=1"); const more = freshSongs(d.items, [t, queue[0]]); queue = [queue[0], ...more.map(slim)]; qi = 0; saveQ(); renderQueue(); prepNext(); } catch (e) {}
+  try { const d = await api(radioURL(t) + "&long=1"); const more = smartPick(freshSongs(d.items, [t, queue[0]]), t, 60); queue = [queue[0], ...more.map(slim)]; qi = 0; saveQ(); renderQueue(); prepNext(); } catch (e) {}
 }
 // Make sure the NEXT song already has a playable URL, so 'ended' can switch instantly (iOS freezes timers when locked)
 function prepNext() { const n = queue[qi + 1]; if (!n) return; if (n.tg && isDl(n.id)) return; if (!urlOf(n) && !isYT(n) && navigator.onLine) resolveTrack(n); }
@@ -766,7 +766,7 @@ function freshSongs(items, have) { const ids = new Set((have || []).filter(Boole
 function autoEnd() {
   userPaused = true; syncPlay();
   const t = queue[qi]; if (!t || !navigator.onLine) return;
-  api(radioURL(t)).then(d => { if (queue[qi] !== t || P.playing()) return; const add = freshSongs(d.items, queue).slice(0, 20).map(slim); if (!add.length) return; queue.push(...add); qi++; saveQ(); loadCurrent(true); }).catch(() => {});
+  api(radioURL(t)).then(d => { if (queue[qi] !== t || P.playing()) return; const add = smartPick(freshSongs(d.items, queue), t, 20).map(slim); if (!add.length) return; queue.push(...add); qi++; saveQ(); loadCurrent(true); }).catch(() => {});
 }
 
 // ---------- AutoMix: songs blend into each other (Apple Music style) ----------
@@ -890,7 +890,7 @@ async function maybeAutoplayFill() {
   // Like Apple Music autoplay: when near the end of the queue, add similar songs.
   const t = queue[qi]; if (!t || queue.length - qi > 2 || repeat === 2 || (repeat === 1 && queue.length > 1) || autoplayAdded.has(t.id)) return;
   autoplayAdded.add(t.id);
-  try { const d = await api(radioURL(t)); const add = freshSongs(d.items, queue).slice(0, 20).map(slim); if (add.length) { queue.push(...add); saveQ(); renderQueue(); prepNext(); } } catch (e) {}
+  try { const d = await api(radioURL(t)); const add = smartPick(freshSongs(d.items, queue), t, 20).map(slim); if (add.length) { queue.push(...add); saveQ(); renderQueue(); prepNext(); } } catch (e) {}
 }
 
 // ---------- UI sync ----------
@@ -957,7 +957,7 @@ $("#npClose").onclick = closeNP;
 $("#npLike").onclick = () => queue[qi] && toggleLike(queue[qi]);
 $("#npMore").onclick = () => queue[qi] && openTrackSheet(queue[qi], "np", qi);
 $("#npQueueBtn").onclick = () => { const open = $("#queuePanel").classList.toggle("hidden") === false; $("#npQueueBtn").classList.toggle("on", open); np.classList.toggle("qopen", open); renderQueue(); };
-$("#npShuffle").onclick = () => { shuffle = !shuffle; if (shuffle && queue.length > qi + 1) { const rest = shuffled(queue.slice(qi + 1)); queue = queue.slice(0, qi + 1).concat(rest); saveQ(); renderQueue(); } syncModes(); toast(shuffle ? "Shuffle on" : "Shuffle off"); };
+$("#npShuffle").onclick = () => { shuffle = !shuffle; if (shuffle && queue.length > qi + 1) { const rest = smartOrder(queue.slice(qi + 1), queue[qi]); queue = queue.slice(0, qi + 1).concat(rest); saveQ(); renderQueue(); } syncModes(); toast(shuffle ? "Shuffle on" : "Shuffle off"); };
 $("#npRepeat").onclick = () => { repeat = (repeat + 1) % 3; syncModes(); renderQueue(); toast(["Repeat off", "Repeat all", "Repeat one"][repeat]); };
 const seek = $("#seek");
 seek.oninput = () => { seeking = true; const d = P.dur(); const s = seek.value / 1000 * d; seek.style.setProperty("--p", seek.value / 10 + "%"); $("#tCur").textContent = fmt(s); $("#tDur").textContent = "-" + fmt(d - s); };
@@ -1022,13 +1022,12 @@ window.__m = { P, queue: () => queue, get audio() { return audio; }, doSearch, p
   eq() { const o = { on: eqOn, routed: eqRouted, ctx: actx && actx.state, gains: eqNodes.map(n => +n.gain.value.toFixed(2)), types: eqNodes.map(n => n.type), pre: preGain && +preGain.gain.value.toFixed(3) }; if (analyser) { const d = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(d); let sq = 0; for (const x of d) sq += x * x; o.rms = +Math.sqrt(sq / d.length).toFixed(4); } return o; } };
 rerender(); syncPlay();
 // ---- Deals UI ----
-function dealsHidden() { return false; } // deals can no longer be closed (her 4:08 PM ask)
 try { localStorage.removeItem("m_dealsHideUntil"); } catch (e) {}
 function dealHref(d) { const u = String((d && d.url) || ""); return /^https:\/\//.test(u) ? u : (deals.join || DEALS_JOIN_DEFAULT); }
 function dealImg(d, cls) { return d && d.img && /^https:\/\//.test(d.img) ? `<img class="${cls}" src="${esc(d.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'${cls} ph',textContent:'🛍️'}))">` : `<i class="${cls} ph">🛍️</i>`; }
 function dealCur() { const it = deals.items || []; return it.length ? it[dealIdx % it.length] : null; }
 function dealsHomeHTML() {
-  if (dealsHidden() || !(deals.items || []).length) return "";
+  if (!(deals.items || []).length) return "";
   const d = dealCur();
   return `<div id="dealCard" class="dealCard"><a class="dcLink" href="${esc(dealHref(d))}" target="_blank" rel="noopener">${dealImg(d, "dcImg")}<span class="dcBody"><b>🔥 Deals</b><span class="dcT">${esc(d.text)}</span></span></a></div>`;
 }
@@ -1038,14 +1037,14 @@ function dealsJoinHTML() {
 }
 function dealsTick() {
   const el = document.getElementById("dealTick"); if (!el) return;
-  const d = dealCur(), show = !!d && !dealsHidden();
+  const d = dealCur(), show = !!d;
   el.classList.toggle("hidden", !show); document.body.classList.toggle("hasTick", show);
   if (!show) return;
   const a = el.querySelector("a"); a.href = dealHref(d); el.querySelector(".dtT").textContent = d.text;
 }
 function dealsRotate() {
   const one = document.getElementById("djOne");
-  if (document.hidden || (deals.items || []).length < 2 || (dealsHidden() && !one)) return;
+  if (document.hidden || (deals.items || []).length < 2) return;
   dealIdx = (dealIdx + 1) % deals.items.length;
   const d = dealCur(), card = document.getElementById("dealCard"), tick = document.getElementById("dealTick");
   [card, tick, one].forEach(x => x && x.classList.add("fade"));
@@ -1054,11 +1053,6 @@ function dealsRotate() {
     if (one && one.isConnected) { one.href = dealHref(d); const oi = one.querySelector(".djImg"); if (oi) oi.outerHTML = dealImg(d, "djImg"); one.querySelector(".djT").textContent = d.text; one.classList.remove("fade"); }
     dealsTick(); if (tick) tick.classList.remove("fade");
   }, 220);
-}
-function dealsHide() {
-  store.set("dealsHideUntil", Date.now() + 24 * 3600e3);
-  const c = document.getElementById("dealCard"); if (c) c.remove();
-  dealsTick();
 }
 function dealsLoad() {
   if (dealLoading || Date.now() - (deals.at || 0) < 20 * 60e3) return;
@@ -1840,7 +1834,7 @@ function renderColl(key) {
 function collPlayAll(c, mix, title) {
   if (!c || !c.items || !c.items.length) return;
   shuffle = !!mix; syncModes();
-  const list = mix ? shuffled(c.items) : c.items.slice();
+  const list = mix ? smartOrder(c.items, c.items[0]) : c.items.slice();
   if (jamOn()) { // Listen Together: everyone's queue becomes this list (the room keeps the next 100)
     const track = jamSlim(list[0]), more = list.slice(1, 101).map(jamSlim);
     jamPredict(s => { if (!s.song || s.song.id !== track.id) { if (s.song) s.hist = (s.hist || []).concat([s.song]).slice(-30); s.pos = 0; } s.song = track; s.playing = true; s.queue = more; });
@@ -2948,13 +2942,14 @@ let follows = store.get("follows", []); // [{id,name,image,at}]
 const isFollow = id => follows.some(a => a.id === String(id));
 function followSync() {
   if (!tgCode || !tgMe.linked) return;
-  post("/api/u/follow", { c: tgCode, op: "put", list: follows.map(a => ({ id: a.id, name: a.name })) }).catch(() => {});
+  post("/api/u/follow", { c: tgCode, op: "put", list: follows.map(a => ({ id: a.id, name: a.name, pin: a.pin ? 1 : 0 })) }).catch(() => {});
 }
 function followPull() {
   if (!tgCode || !tgMe.linked) return;
   post("/api/u/follow", { c: tgCode, op: "get" }).then(d => {
     if (!d || !Array.isArray(d.list)) return;
-    let ch = false; for (const a of d.list) if (a && a.id && !isFollow(a.id)) { follows.push({ id: String(a.id), name: a.name || "", image: "", at: Date.now() }); ch = true; }
+    let ch = false; for (const a of d.list) { if (!a || !a.id) continue; const ex = follows.find(x => x.id === String(a.id)); if (!ex) { follows.push({ id: String(a.id), name: a.name || "", image: "", at: Date.now(), pin: a.pin ? 1 : 0 }); ch = true; } else if (a.pin && !ex.pin) { ex.pin = 1; ch = true; } }
+    if (ch) follows.sort((x, y) => (y.pin || 0) - (x.pin || 0));
     if (ch) { store.set("follows", follows); if (curTab === "library" && subView === "following") rerender(); }
     if (follows.length && (!d.list.length || ch)) followSync();
   }).catch(() => {});
@@ -2969,7 +2964,7 @@ function followToggle(a) {
 function followBtnHTML(c, key) {
   const k = key.slice(0, key.indexOf(":")); if (k !== "ar" && k !== "arn") return "";
   const id = String((c && c.id) || (k === "ar" ? key.slice(3) : "")); if (!id) return "";
-  return `<button data-act="follow" data-id="${esc(id)}" class="folBtn${isFollow(id) ? " on" : ""}">${isFollow(id) ? "✓ Following" : "⭐ Follow"}</button>`;
+  return `<button data-act="follow" data-id="${esc(id)}" class="folBtn${isFollow(id) ? " on" : ""}">${isFollow(id) ? "✓ Following" : "⭐ Follow"}</button>` + (isFollow(id) ? `<button data-act="pin" data-id="${esc(id)}" class="folBtn pinBtn${isPinned(id) ? " on" : ""}">${PIN_ICON}${isPinned(id) ? "Pinned" : "Pin"}</button>` : "");
 }
 const renderCollV22 = renderColl;
 renderColl = function (key) {
@@ -2990,7 +2985,7 @@ view.addEventListener("click", e => {
 }, true);
 function renderFollowing() {
   view.innerHTML = `<button class="back" data-act="back">${ICON.chev}Library</button><h1>⭐ Following</h1>
-    ${follows.length ? `<div class="setNote folNote">${tgMe.linked ? "Naya gaana aate hi Telegram bot pe message aayega 🔔" : "Telegram se sign in karo to naye gaane ka message bot pe bhi aayega"}</div><div class="folList">${follows.map(a => `<div class="folRow" data-fol="${esc(a.id)}"><span class="arPic">${a.image ? `<img src="${esc(a.image)}" onerror="this.remove()">` : ""}${typeof PERSON_ICON === "string" ? PERSON_ICON : ""}</span><b>${esc(a.name)}</b><button class="folX" data-act="unfollow" data-id="${esc(a.id)}">Unfollow</button></div>`).join("")}</div>`
+    ${follows.length ? `<div class="setNote folNote">${tgMe.linked ? "Naya gaana aate hi Telegram bot pe message aayega 🔔" : "Telegram se sign in karo to naye gaane ka message bot pe bhi aayega"}</div><div class="folList">${follows.slice().sort((x, y) => (y.pin || 0) - (x.pin || 0)).map(a => `<div class="folRow${a.pin ? " pinned" : ""}" data-fol="${esc(a.id)}"><span class="arPic">${a.image ? `<img src="${esc(a.image)}" onerror="this.remove()">` : ""}${typeof PERSON_ICON === "string" ? PERSON_ICON : ""}</span><b>${a.pin ? "📌 " : ""}${esc(a.name)}</b><button class="folPin${a.pin ? " on" : ""}" data-act="pin" data-id="${esc(a.id)}" aria-label="Pin">${PIN_ICON}</button><button class="folX" data-act="unfollow" data-id="${esc(a.id)}">Unfollow</button></div>`).join("")}</div>`
       : `<div class="empty">Abhi kisi artist ko follow nahi kiya. Artist page pe ⭐ Follow dabao — unka naya gaana aate hi bataenge.</div>`}`;
   relHomeRow(view, true); relLoad();
 }
@@ -5163,12 +5158,6 @@ function lcFit(ctx, lines, maxW, maxH, sizes, fontAt, lhK, gapK) {
   ctx.font = fontAt(best.px); return best;
 }
 async function lcFonts(lines, fams) { const sample = (lines.join(" ") + " Aa").slice(0, 200); try { await Promise.all(fams.map(f => document.fonts.load(f, sample))); } catch (e) {} }
-function lcVivid(c, Lmin, Lmax) { // keep hue, push saturation up a little, clamp brightness for white text
-  const m = (c[0] + c[1] + c[2]) / 3; let v = c.map(x => Math.max(0, Math.min(255, m + (x - m) * 1.25)));
-  const l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
-  if (l > Lmax) v = v.map(x => x * Lmax / l); else if (l < Lmin && l > 1) v = v.map(x => Math.min(255, x * Lmin / l));
-  return v.map(Math.round);
-}
 
 
 // ---- H/I/J shared pieces: app font only (SC2F = DhunComic/Comic Neue stack + system Devanagari), no handwriting font ----
@@ -5199,20 +5188,12 @@ function lcRows(ctx, L, cx, y0, col, shadow) {
   ctx.restore(); return { lastW, lastY };
 }
 function lcUnderline(ctx, cx, y, w, lw, col) { ctx.save(); ctx.strokeStyle = col || "#b388ff"; ctx.lineWidth = lw || 7; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(cx - w / 2, y); ctx.quadraticCurveTo(cx, y + 9, cx + w / 2, y - 2); ctx.stroke(); ctx.restore(); }
-function lcBlurBg(ctx, art, W, H, dark) {
-  const col = sc2Deep(sc2Color(art, [90, 40, 90]), 110); ctx.fillStyle = sc2Rgb(sc2Deep(col, 40)); ctx.fillRect(0, 0, W, H);
-  const blur = art ? sc2Blur(art, W, H, 0.75) : null; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  if (blur) ctx.drawImage(blur, -80, -80, W + 160, H + 160);
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgba(6,4,10,${dark[0]})`); g.addColorStop(0.55, `rgba(6,4,10,${dark[1]})`); g.addColorStop(1, `rgba(6,4,10,${dark[2]})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  return blur;
-}
 
 
 // ---- P/Q/R/S shared pieces: app font only, no handwriting font ----
 
 // ---- P/Q/R/S shared: one layout (C3 polaroid), four colour treatments ----
 function lcMix(a, b, k) { return a.map((x, i) => Math.round(x + (b[i] - x) * k)); }
-function lcLum(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
 function lcHsl(c) { const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0;
   if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; } return [h, s, l]; }
 // two dominant colours of the cover (vibrant first), like Spotify's backgrounds; fallback = the app's cover colour
@@ -5230,25 +5211,6 @@ function lcPalette(art, fb) {
   return [a.c, b === a ? sc2Deep(a.c, 70) : b.c];
 }
 function lcFromHsl(h, s, l) { const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0), f(8), f(4)].map(v => Math.round(v * 255)); }
-// pastel of a colour: same hue, saturation lifted (grey covers still get a soft tint), lightness high
-function lcPastel(c, l, smin) { const [h, s] = lcHsl(c); return lcFromHsl(h, Math.min(0.75, Math.max(smin || 0.42, s)), l); }
-const LC_FIT = [132, 124, 116, 108, 100, 92, 86, 80, 74, 68, 62, 56, 50, 46, 42];
-// the C3 card: tilted taped polaroid (title + artist on the strip, red ♪), the chosen lines auto-sized to fill, underline, small Dhun mark.
-// o = { txt, txtShadow, ul (underline colour), brand (mark colour), polShadow, tape }
-function lcCard(ctx, W, H, art, mark, t, lines, o) {
-  let fw = 780, pp = 42, strip = 170, fh = pp + (fw - pp * 2) + strip; const gapPL = 96, ulGap = 92, brandH = 56, mTop = 120, mBot = 110;
-  let maxH = H - mTop - mBot - fh - gapPL - ulGap - brandH;
-  let L = lcFit(ctx, lines, 900, maxH, LC_FIT, LCF, 1.24, 0.16);
-  if (L.px < 66) { fw = 640; pp = 36; strip = 150; fh = pp + (fw - pp * 2) + strip; maxH = H - mTop - mBot - fh - gapPL - ulGap - brandH; L = lcFit(ctx, lines, 900, maxH, LC_FIT, LCF, 1.24, 0.16); } // long text: smaller polaroid, bigger lyrics
-  const total = fh + gapPL + L.h + ulGap + brandH;
-  const fy = Math.max(mTop, Math.round((H - total) / 2)), fx = (W - fw) / 2;
-  ctx.save(); ctx.translate(W / 2, fy + fh / 2); ctx.rotate(-0.045); ctx.translate(-fw / 2, -fh / 2); lcPolaroid(ctx, art, t, fw, pp, strip, { shadow: o.polShadow }); ctx.restore();
-  lcTape(ctx, fx + 70, fy + 14, 200, 56, -0.6, o.tape); lcTape(ctx, fx + fw - 64, fy + 6, 200, 56, 0.55, o.tape);
-  const r = lcRows(ctx, L, W / 2, fy + fh + gapPL, o.txt, o.txtShadow);
-  lcUnderline(ctx, W / 2, r.lastY + L.px * 0.5, Math.min(860, Math.max(260, r.lastW * 0.8)), Math.max(6, Math.round(L.px * 0.075)), o.ul);
-  ctx.globalAlpha = 0.9; sc2Brand(ctx, mark, W / 2, fy + total - brandH, brandH, "center", o.brand); ctx.globalAlpha = 1;
-  return L;
-}
 async function lcStart(t, lines) {
   const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
   await lcFonts([...lines, t.title || ""], ['700 80px "Inter"', '400 40px "Inter"']);
@@ -5523,7 +5485,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 74, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 75, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5604,9 +5566,6 @@ if (window.DHUN_NATIVE) { // app khulte hi din me 1 baar auto-check (naya versio
 
 // ===== v2.1: "Songs for <naam>" — taste-based personal mix tile (home top, iPhone pe bhi) =====
 function fyName() { try { return (store.get("myName") || "").trim().slice(0, 20) || "Guest"; } catch (e) { return "Guest"; } }
-function fyTileHTML() {
-  return '<button class="fyCard" data-act="fyPlay"><span class="fyL"><b>Songs for ' + esc(fyName()) + ' 🎧</b><small>Aapke sunne, pasand aur downloads se — personal mix</small></span><span class="fyGo"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></button>';
-}
 async function fyBuild(force) { // taste: recently played + liked + downloads ke artists -> unke gaane ka mix
   const cached = store.get("fyMix");
   if (!force && cached && cached.at && Date.now() - cached.at < 3600e3 && (cached.songs || []).length >= 10 && cached.name === fyName()) return cached;
@@ -5744,7 +5703,8 @@ async function smartFill() {
     const have = new Set(queue.map(t => songKey(t))), ids = new Set(queue.map(t => t && t.id));
     const seeds = [queue[qi], ...queue.slice(qi + 1).filter(t => t && !t.smart)].filter(t => t && t.id && (!t.src || t.src === "saavn")).slice(0, 3);
     const lists = await Promise.all(seeds.map(t => api("/api/radio?src=saavn&long=1&v=" + encodeURIComponent(t.sid || t.id) + "&artist=" + encodeURIComponent(String(t.artist || "").split(",")[0]) + "&title=" + encodeURIComponent(t.title || "")).then(d => (d && d.items) || []).catch(() => [])));
-    const recs = []; for (let i = 0; i < 20 && recs.length < 12; i++) for (const L of lists) { const t = L[i]; if (t && t.id && !ids.has(t.id) && !have.has(songKey(t))) { ids.add(t.id); have.add(songKey(t)); recs.push({ ...t, smart: true }); } }
+    const pool = []; for (let i = 0; i < 30; i++) for (const L of lists) { const t = L[i]; if (t && t.id && !ids.has(t.id) && !have.has(songKey(t))) { ids.add(t.id); have.add(songKey(t)); pool.push(t); } }
+    const recs = smartPick(pool, queue[qi], 12).map(t => ({ ...t, smart: true })); // v2.0.0: relevance score se chune hue, bekar gaane filter
     if (!recs.length || !smartShuf || !shuffle) return;
     const head = queue.slice(0, qi + 1), rest = queue.slice(qi + 1).filter(t => !t.smart), out = [];
     let r = 0; rest.forEach((t, k) => { out.push(t); if ((k + 1) % 3 === 0 && r < recs.length) out.push(recs[r++]); });
@@ -5769,6 +5729,444 @@ document.addEventListener("click", e => {
 setTimeout(smartSync, 500);
 setInterval(() => { try { if (smartShuf && shuffle && !smartBusy && queue.length && !queue.slice(qi + 1).some(t => t && t.smart)) smartFill(); } catch (e) {} }, 20000); // queue khatam hone lage to aur naye
 try { Object.defineProperty(window, "__dhunMixing", { get: () => !!(mixFade || mixBusy) }); window.__dhunSyncQ = () => { try { syncQ(); } catch (e) {} }; window.__dhunHome = () => { try { if (curTab === "home" && !subView) renderHome(); } catch (e) {} }; } catch (e) {} // v2.0.0: neeche wale (bahar ke) animation blocks ke liye bridge
+
+// ================= v2.0.0: Android Auto · crash report · playlist/bol search · pin artist · karaoke · notifications · smart shuffle fix =================
+// ---------- Smart Shuffle fix: "bekar gaane" band — relevance score (artist/language/mood/liked/history),
+// recently-played aur baar-baar skip hue gaane peeche, ek hi artist ki bheed nahi, thodi variety phir bhi. ----------
+// SMART-BEGIN (pure scoring — test harness isi block ko uthata hai)
+const SMART_MOODS = { romantic: /romantic|love|ishq|pyaar|pyar|mohabbat|dil se|tum hi|sanam|jaan/i, sad: /sad|dard|bewafa|judai|tanhai|rona|aansu|heartbreak|alone/i, party: /party|dance|dj |club|nach|bhangra|garba|dandiya/i, bhakti: /bhajan|bhakti|aarti|mantra|shiv|krishna|ram |hanuman|devotional|qawwali|sufi/i, lofi: /lo-?fi|chill|slowed|reverb|acoustic|unplugged/i, workout: /workout|gym|motivation|power|beast|run/i, old: /old|classic|retro|90s|80s|70s|golden|evergreen/i };
+const smartArtists = t => String((t && t.artist) || "").split(/,|&| x | feat\.? | ft\.? /i).map(x => x.trim().toLowerCase()).filter(Boolean);
+const smartMood = t => { const s = ((t && t.title) || "") + " " + ((t && t.album) || ""); for (const k in SMART_MOODS) if (SMART_MOODS[k].test(s)) return k; return ""; };
+function smartScore(t, ctx, idx) {
+  if (!t || !t.id) return -999;
+  let s = 0;
+  const arts = smartArtists(t);
+  if (ctx.seedArts && arts.some(a => ctx.seedArts.includes(a))) s += 34; // seed artist ke gaane
+  if (ctx.followedArts && arts.some(a => ctx.followedArts.includes(a))) s += 22;
+  if (ctx.likedIds && ctx.likedIds.has(t.id)) s += 26;
+  const h = ctx.histMap && ctx.histMap.get(t.id);
+  if (h) s += Math.min(20, (h.n || 0) * 4); // jo khud baar-baar sunta hai
+  if (ctx.seedLang && t.lang && t.lang === ctx.seedLang) s += 16;
+  else if (ctx.topLangs && t.lang && ctx.topLangs.includes(t.lang)) s += 8;
+  else if (ctx.seedLang && t.lang && t.lang !== ctx.seedLang) s -= 14; // alag bhasha ka random gaana = bekar
+  const m = smartMood(t);
+  if (ctx.seedMood && m === ctx.seedMood) s += 14;
+  else if (ctx.seedMood && m && m !== ctx.seedMood) s -= 8;
+  if (ctx.seedAlbum && t.album && t.album === ctx.seedAlbum) s += 10;
+  if (/lo-?fi|slowed|reverb|sped up|8d|instrumental|karaoke/i.test(t.title || "") && !(ctx.seed && /lo-?fi|slowed|reverb|sped up|8d/i.test(ctx.seed.title || ""))) s -= 16; // copy-version junk
+  if (ctx.recentRank && ctx.recentRank.has(t.id)) s -= Math.max(6, 30 - ctx.recentRank.get(t.id) * 2); // abhi suna hai, phir nahi
+  const sk = ctx.skipMap && ctx.skipMap[t.id];
+  if (sk) s -= Math.min(45, sk * 18); // baar-baar skip = pasand nahi
+  if (typeof idx === "number") s += Math.max(0, 10 - idx * 0.35); // catalog order ~ popularity
+  return s;
+}
+function smartOrderPure(list, ctx, rnd) {
+  const R = rnd || Math.random;
+  const pool = (list || []).map((t, i) => ({ t, i, s: smartScore(t, ctx, i) + R() * 26 })); // jitter = variety, score = relevance
+  pool.sort((a, b) => b.s - a.s);
+  const out = [];
+  while (pool.length) { // greedy: sabse relevant jo pichhle artist se alag ho (ek hi artist ki bheed nahi)
+    const last = out.length ? smartArtists(out[out.length - 1].t)[0] : null;
+    let k = pool.findIndex(x => !last || smartArtists(x.t)[0] !== last);
+    if (k < 0) k = 0;
+    out.push(pool.splice(k, 1)[0]);
+  }
+  return out.map(x => x.t);
+}
+function smartPickPure(recs, ctx, n) { // radio/smart-fill ke naye gaane: sirf relevant, junk filter
+  const seen = new Set(), perArt = {}, out = [];
+  const scored = (recs || []).map((t, i) => ({ t, i, s: smartScore(t, ctx, i) })).sort((a, b) => b.s - a.s);
+  for (const x of scored) {
+    if (out.length >= (n || 12)) break;
+    if (x.s < 2 && out.length >= 4) continue; // relevance nahi to mat ghusao
+    const a = smartArtists(x.t)[0] || "?";
+    if ((perArt[a] || 0) >= 2) continue;
+    if (seen.has(x.t.id)) continue;
+    seen.add(x.t.id); perArt[a] = (perArt[a] || 0) + 1; out.push(x.t);
+  }
+  return out;
+}
+// SMART-END
+function smartCtx(seed) {
+  const histMap = new Map((hist.songs || []).map(s => [s.id, s]));
+  const lg = {}; for (const s of hist.songs || []) if (s.lang) lg[s.lang] = (lg[s.lang] || 0) + (s.n || 0);
+  return {
+    seed: seed || null,
+    seedArts: seed ? smartArtists(seed) : [],
+    seedLang: (seed && seed.lang) || "",
+    seedMood: seed ? smartMood(seed) : "",
+    seedAlbum: (seed && seed.album) || "",
+    followedArts: (typeof follows !== "undefined" ? follows : []).map(a => String(a.name || "").toLowerCase()),
+    likedIds: new Set(liked.map(t => t.id)),
+    histMap,
+    topLangs: Object.entries(lg).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]),
+    recentRank: new Map(recent.slice(0, 15).map((t, i) => [t.id, i])),
+    skipMap: store.get("skips", {}),
+  };
+}
+function smartOrder(list, seed) { try { return smartOrderPure(list, smartCtx(seed || queue[qi])); } catch (e) { return shuffled(list); } }
+function smartPick(recs, seed, n) { try { return smartPickPure(recs, smartCtx(seed || queue[qi]), n); } catch (e) { return (recs || []).slice(0, n || 12); } }
+{ // skip seekho: 20s se pehle next dabाया = gaana pasand nahi aaya
+  const rawNextSmart = next;
+  next = function (auto) {
+    try {
+      const t = queue[qi];
+      if (!auto && t && P.playing() && P.time() > 1 && P.time() < 20 && !(typeof jamOn === "function" && jamOn())) {
+        const sk = store.get("skips", {}); sk[t.id] = Math.min(9, (sk[t.id] || 0) + 1);
+        const ks = Object.keys(sk); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(k => delete sk[k]);
+        store.set("skips", sk);
+      }
+    } catch (e) {}
+    return rawNextSmart(auto);
+  };
+}
+window.__dhunSmart = { score: (t, seed, i) => smartScore(t, smartCtx(seed), i), order: smartOrder, pick: smartPick };
+
+// ---------- Crash report: error -> /api/crash -> bot admin (dedupe + cap, offline queue, loop nahi) ----------
+const crashSent = new Set(); let crashCount = 0;
+function crashSend(item) {
+  try {
+    if (!item || !item.msg || crashCount >= 3) return;
+    const key = String(item.msg).slice(0, 120);
+    if (crashSent.has(key)) return; crashSent.add(key); crashCount++;
+    const body = {
+      msg: String(item.msg).slice(0, 300), stack: String(item.stack || "").slice(0, 1400),
+      ver: (typeof DHUN_VER !== "undefined" ? DHUN_VER.name : "2.0.0"), code: (typeof DHUN_VER !== "undefined" ? DHUN_VER.code : 0),
+      pf: window.DHUN_NATIVE ? "android-app" : "web " + String(navigator.userAgent || "").slice(0, 60),
+      screen: curTab + (subView ? "/" + String(subView).slice(0, 40) : ""),
+    };
+    const send = () => fetch("/api/crash", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true })
+      .then(r => { if (!r.ok) throw 0; }).catch(() => { const q = store.get("crashQ", []); if ((item.tries || 0) < 1 && q.length < 5) { q.push({ ...item, tries: (item.tries || 0) + 1 }); store.set("crashQ", q); } });
+    if (navigator.onLine === false) { const q = store.get("crashQ", []); if (q.length < 5) { q.push(item); store.set("crashQ", q); } return; }
+    send();
+  } catch (e) {}
+}
+window.addEventListener("error", e => { try { if (e && e.message && !/crash/i.test(e.message)) crashSend({ msg: e.message, stack: (e.error && e.error.stack) || (e.filename + ":" + e.lineno) }); } catch (x) {} });
+window.addEventListener("unhandledrejection", e => { try { const r = e && e.reason; crashSend({ msg: "Unhandled: " + String((r && r.message) || r || "").slice(0, 200), stack: (r && r.stack) || "" }); } catch (x) {} });
+setTimeout(() => { try { const q = store.get("crashQ", []); if (q.length && navigator.onLine !== false) { store.set("crashQ", []); q.slice(0, 3).forEach(crashSend); } } catch (e) {} }, 6000);
+
+// ---------- Search: playlists (apni + catalog) aur bol (lyrics) se gaana ----------
+let srchExtra = { q: "", pls: [], lyr: [] };
+{ const rawDoSearchX = doSearch;
+  doSearch = function (text, kind) {
+    const q = (text || "").trim();
+    const r = rawDoSearchX(text, kind);
+    if (q && (kind || searchState.kind) !== "videos") {
+      if (srchExtra.q !== q) srchExtra = { q, pls: [], lyr: [] };
+      api("/api/playlists?q=" + encodeURIComponent(q)).then(d => { if (srchExtra.q === q) { srchExtra.pls = (d && d.items) || []; if (curTab === "search" && !subView && searchState.q === q) renderSearchBody(); } }).catch(() => {});
+      if (q.split(/\s+/).length >= 3) api("/api/lyrsearch?q=" + encodeURIComponent(q)).then(d => { if (srchExtra.q === q) { srchExtra.lyr = (d && d.items) || []; if (curTab === "search" && !subView && searchState.q === q) renderSearchBody(); } }).catch(() => {});
+    }
+    return r;
+  };
+}
+function srchExtraHTML(q) {
+  let h = "";
+  const ql = q.toLowerCase();
+  const own = playlists.filter(p => p.name.toLowerCase().includes(ql) || (p.tracks || []).some(t => (t.title || "").toLowerCase().includes(ql))).slice(0, 6);
+  const cat = srchExtra.q === q ? srchExtra.pls : [];
+  if (own.length || cat.length) {
+    h += `<h2 class="arH">Playlists</h2><div class="car arCar">`
+      + own.map(p => `<button class="tile alTile" data-open="${esc(p.id)}">${plArtHTML(p)}<div class="t1">${esc(p.name)}</div><div class="t2">Meri playlist · ${p.tracks.length} gaane</div></button>`).join("")
+      + cat.map(p => `<button class="tile alTile" data-svpl="${esc(p.id)}"><img loading="lazy" src="${esc(p.image || "/icon-192.png")}" onerror="this.onerror=null;this.src='/icon-192.png'" alt=""><div class="t1">${esc(p.title)}</div><div class="t2">${p.count ? p.count + " gaane" : "Playlist"}</div></button>`).join("")
+      + `</div>`;
+  }
+  const lyr = srchExtra.q === q ? srchExtra.lyr : [];
+  if (lyr.length) {
+    bindList("lyr", lyr);
+    h += `<h2 class="arH">🎤 Bol se mila gaana</h2>` + lyr.map((t, i) =>
+      `<div class="row lyrHit" data-ctx="lyr" data-i="${i}" data-id="${esc(t.id)}"><img loading="lazy" src="${esc(small(t.thumb) || ytThumb(t.id))}" onerror="this.onerror=null;this.src='/icon-192.png'"><div class="t"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist)}${t.dur ? " · " + fmt(t.dur) : ""}</div><div class="lyrLine">🎤 “${esc((t.lyr && t.lyr.line) || "")}”</div></div><button class="icon more" data-more="${esc(t.id)}">${ICON.dots}</button></div>`).join("");
+  }
+  return h;
+}
+{ const rawRenderSearchX = renderSearch;
+  renderSearch = function () {
+    const r = rawRenderSearchX.apply(this, arguments);
+    try {
+      const s = searchState;
+      if (curTab === "search" && !subView && s.q && !s.typing && s.kind === "songs") {
+        const sb = $("#sbody"), seg = sb && sb.querySelector(".seg");
+        if (seg && !sb.querySelector(".srchX")) {
+          const html = srchExtraHTML(s.q);
+          if (html) { const tmp = document.createElement("div"); tmp.className = "srchX"; tmp.innerHTML = html; seg.after(tmp); }
+        }
+      }
+    } catch (e) {}
+    return r;
+  };
+}
+
+// ---------- Follow artist pin 📌: pinned hamesha upar (Following + Home), sync bhi hota hai ----------
+const PIN_ICON = '<svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 1-4 4v5l-2 2-2-6-6-2 2-2h5l4-4 1-3z" transform="rotate(8 12 12)"/></svg>';
+const isPinned = id => follows.some(a => a.id === String(id) && a.pin);
+function pinToggle(id) {
+  const a = follows.find(x => x.id === String(id)); if (!a) return;
+  a.pin = a.pin ? 0 : 1;
+  follows.sort((x, y) => (y.pin || 0) - (x.pin || 0));
+  store.set("follows", follows); followSync();
+  toast(a.pin ? `📌 ${a.name} pin ho gaya — hamesha upar rahega` : `${a.name} unpin ho gaya`);
+  carSyncSoon();
+}
+view.addEventListener("click", e => {
+  const b = e.target.closest("[data-act=pin]");
+  if (b) { e.preventDefault(); e.stopPropagation(); pinToggle(b.dataset.id); if (curTab === "library" && subView === "following") rerender(); else { b.classList.toggle("on", isPinned(b.dataset.id)); b.innerHTML = PIN_ICON + (isPinned(b.dataset.id) ? "Pinned" : "Pin"); } }
+}, true);
+{ const rawRenderHomePin = renderHome;
+  renderHome = function () {
+    const r = rawRenderHomePin.apply(this, arguments);
+    try {
+      if (curTab === "home" && !subView && !view.querySelector(".pinRow")) {
+        const pinned = follows.filter(a => a.pin);
+        if (pinned.length) {
+          const h = `<h2 class="pinH">📌 Pinned Artists</h2><div class="car arCar pinRow">${pinned.map(a => `<button class="arTile" data-coll="ar:${esc(a.id)}"><span class="arPic">${a.image ? `<img loading="lazy" src="${esc(a.image)}" onerror="this.remove()">` : ""}${PERSON_ICON}</span><span class="t1">${esc(a.name)}</span></button>`).join("")}</div>`;
+          const anchor = view.querySelector("[data-greet]") || view.querySelector("h1.hrow");
+          if (anchor) anchor.insertAdjacentHTML("afterend", h);
+        }
+      }
+    } catch (e) {}
+    return r;
+  };
+}
+
+// ---------- Karaoke 🎤: bade synced bol, current line highlight + progress, tap = seek, awaaz kam (vocal cut) ----------
+let karaokeOn = false, karaokeFor = "", karaokeCur = -1, karaokeVocal = false, karaokeNodes = null, karaokeScrollAt = 0;
+function karaokeEl() {
+  let el = $("#karaoke");
+  if (!el) {
+    el = document.createElement("section"); el.id = "karaoke"; el.className = "hidden"; el.setAttribute("aria-hidden", "true");
+    el.innerHTML = `<div class="krBg"></div><div class="krHead"><img class="krArt" alt=""><div class="krMeta"><b class="krTitle"></b><small class="krArtist"></small></div><button class="krX" aria-label="Karaoke band karo">✕</button></div>
+      <div class="krBody"></div>
+      <div class="krCtrls"><button class="krBtn" data-kr="prev" aria-label="Previous">${ICON.prev}</button><button class="krBtn krPlay" data-kr="play" aria-label="Play/Pause"></button><button class="krBtn" data-kr="next" aria-label="Next">${ICON.next}</button>
+      <button class="krVocal" data-kr="vocal">🎙️ Awaaz kam</button></div>
+      <div class="krNote"></div>`;
+    document.body.appendChild(el);
+    el.querySelector(".krX").onclick = () => karaokeToggle(false);
+    el.addEventListener("click", e => {
+      const b = e.target.closest("[data-kr]");
+      if (b) { const k = b.dataset.kr; if (k === "prev") prev(); else if (k === "next") next(false); else if (k === "play") toggle(); else if (k === "vocal") karaokeVocalToggle(); karaokeTick(true); return; }
+      const l = e.target.closest("[data-kli]");
+      if (l) { const c = lyrCache.get(karaokeFor); const x = c && c.synced && c.synced[+l.dataset.kli]; if (x) { karaokeScrollAt = 0; P.seek(x.t); if (!P.playing()) P.play(); } }
+    });
+    el.querySelector(".krBody").addEventListener("touchmove", () => { karaokeScrollAt = Date.now(); }, { passive: true });
+    el.querySelector(".krBody").addEventListener("wheel", () => { karaokeScrollAt = Date.now(); }, { passive: true });
+  }
+  return el;
+}
+function karaokeRender() {
+  const el = karaokeEl(), t = queue[qi], body = el.querySelector(".krBody"), note = el.querySelector(".krNote");
+  if (!t) { body.innerHTML = `<div class="krNone">Pehle koi gaana chalao 🎧</div>`; note.textContent = ""; return; }
+  el.querySelector(".krTitle").textContent = t.title; el.querySelector(".krArtist").textContent = t.artist;
+  const art = t.thumb || ytThumb(t.id); el.querySelector(".krArt").src = small(art);
+  el.querySelector(".krBg").style.backgroundImage = `url("${small(art)}")`;
+  const c = lyrCache.get(t.id) || {};
+  if (c.loading || lyrFor !== t.id && !c.synced && !c.plain && !c.none) { body.innerHTML = `<div class="krNone"><div class="spin"></div>Bol la raha hoon…</div>`; note.textContent = ""; }
+  else if (c.synced) { body.innerHTML = c.synced.map((l, i) => `<p data-kli="${i}"${l.x ? "" : ' class="gap"'}><span>${l.x ? esc(l.x) : "♪ ♪ ♪"}</span></p>`).join(""); note.textContent = "Line pe tap karo — gaana wahin se chalega"; }
+  else if (c.plain) { body.innerHTML = String(c.plain).split(/\r?\n/).map(ln => `<p class="plain"><span>${esc(ln) || "♪"}</span></p>`).join(""); note.textContent = "Is gaane ke synced bol nahi mile — plain bol dikha rahe hain"; }
+  else { body.innerHTML = `<div class="krNone">Is gaane ke bol nahi mile 😕<br><small>Dusra gaana try karo, karaoke wahin chalega</small></div>`; note.textContent = ""; }
+  karaokeCur = -1; karaokeTick(true);
+}
+function karaokeTick(force) {
+  if (!karaokeOn) return;
+  const el = karaokeEl(), t = queue[qi];
+  const pb = el.querySelector(".krPlay"); if (pb) pb.innerHTML = P.playing() ? ICON.pause : ICON.play;
+  if (t && t.id !== karaokeFor) { karaokeFor = t.id; lyrLoad(t); karaokeRender(); return; }
+  const c = lyrCache.get(karaokeFor); if (!c || !c.synced) { if (force && c && !c.loading && !el.querySelector(".krBody p")) karaokeRender(); return; }
+  if (!el.querySelector(".krBody p[data-kli]")) { karaokeRender(); return; }
+  const tm = (P.time() || 0) + 0.2; let i = -1;
+  for (let j = 0; j < c.synced.length; j++) { if (c.synced[j].t <= tm) i = j; else break; }
+  const body = el.querySelector(".krBody");
+  if (i !== karaokeCur || force) {
+    const old = body.querySelector("p.cur"); if (old) { old.classList.remove("cur"); old.style.removeProperty("--kp"); }
+    karaokeCur = i;
+    const cur = i >= 0 ? body.querySelector(`p[data-kli="${i}"]`) : null;
+    if (cur) { cur.classList.add("cur"); if (Date.now() - karaokeScrollAt > 3000) body.scrollTo({ top: Math.max(0, cur.offsetTop - body.clientHeight / 2 + cur.clientHeight / 2), behavior: force ? "auto" : "smooth" }); }
+  }
+  const cur = body.querySelector("p.cur");
+  if (cur && i >= 0) { const st = c.synced[i].t, en = (c.synced[i + 1] && c.synced[i + 1].t) || st + 5; cur.style.setProperty("--kp", Math.max(0, Math.min(1, (tm - st) / Math.max(0.5, en - st))) * 100 + "%"); }
+}
+function karaokeToggle(open) {
+  karaokeOn = open === undefined ? !karaokeOn : !!open;
+  const el = karaokeEl();
+  el.classList.toggle("hidden", !karaokeOn); el.setAttribute("aria-hidden", String(!karaokeOn));
+  document.body.classList.toggle("karaokeOn", karaokeOn);
+  if (karaokeOn) { const t = queue[qi]; karaokeFor = t ? t.id : ""; if (t) lyrLoad(t); karaokeRender(); try { if (el.requestFullscreen && window.DHUN_NATIVE) el.requestFullscreen().catch(() => {}); } catch (e) {} }
+  else { if (karaokeVocal) karaokeVocalToggle(true); try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {} }
+}
+function karaokeVocalToggle(forceOff) {
+  const btn = karaokeEl().querySelector(".krVocal");
+  const want = forceOff ? false : !karaokeVocal;
+  if (want && mode === "yt") { toast("YouTube gaane pe awaaz kam nahi ho sakti"); return; }
+  try {
+    if (want) {
+      if (!eqRoute() || !actx || !analyser) { toast("Is gaane pe awaaz kam nahi ho payi"); return; }
+      // center-channel cut: L-R (beech wali awaaz kam, music side se bachta hai)
+      const sp = actx.createChannelSplitter(2), mg = actx.createChannelMerger(2);
+      const gL = actx.createGain(), gR = actx.createGain(), inv = actx.createGain(); inv.gain.value = -1;
+      const wet = actx.createGain(); wet.gain.value = 0.9;
+      sp.connect(gL, 0); sp.connect(gR, 1); gR.connect(inv); gL.connect(mg, 0, 0); inv.connect(mg, 0, 0); gL.connect(mg, 0, 1); inv.connect(mg, 0, 1);
+      mg.connect(wet); wet.connect(actx.destination);
+      analyser.disconnect(); analyser.connect(sp);
+      karaokeNodes = { sp, mg, wet };
+      karaokeVocal = true; toast("🎙️ Awaaz kam ho gayi — ab aap gao! (puri band nahi hoti)");
+    } else {
+      if (karaokeNodes && analyser && actx) { try { analyser.disconnect(); } catch (e) {} try { analyser.connect(actx.destination); } catch (e) {} try { karaokeNodes.wet.disconnect(); } catch (e) {} }
+      karaokeNodes = null; karaokeVocal = false;
+      if (!forceOff) toast("Awaaz wapas normal");
+    }
+  } catch (e) { karaokeVocal = false; karaokeNodes = null; try { if (analyser && actx) analyser.connect(actx.destination); } catch (x) {} toast("Awaaz kam nahi ho payi"); }
+  if (btn) btn.classList.toggle("on", karaokeVocal);
+}
+setInterval(() => { if (karaokeOn) karaokeTick(); if (karaokeVocal && !eqRouted) { karaokeVocal = false; karaokeNodes = null; const b = document.querySelector(".krVocal"); if (b) b.classList.remove("on"); } }, 250);
+{ // player me karaoke button (npBottom) + track sheet se bhi
+  const nb = document.querySelector("#np .npBottom");
+  if (nb && !$("#npKaraoke")) {
+    const b = document.createElement("button"); b.id = "npKaraoke"; b.className = "icon small"; b.setAttribute("aria-label", "Karaoke"); b.innerHTML = MIC_ICON;
+    nb.appendChild(b); b.onclick = () => { if (queue[qi]) karaokeToggle(true); else toast("Pehle koi gaana chalao"); };
+  }
+}
+window.__dhunKaraoke = { open: () => karaokeToggle(true), close: () => karaokeToggle(false), get on() { return karaokeOn; } };
+
+// ---------- Notifications (Swiggy/Zomato style): rich Hinglish, cap + quiet hours, deep-link ----------
+const extras = () => (window.DhunNative && window.DhunNative.extras) || null;
+const NOTIF_COPY = [
+  a => [`🎧 ${a} ka mood ban raha hai?`, `Aapke pasandida gaane ready hain — ek tap aur dhun shuru!`, "▶️ Suno abhi"],
+  a => [`🔥 Aaj ka mix taiyaar hai!`, `${a} aur aapke favourites — bina soche play dabao, baaki Dhun sambhal lega.`, "▶️ Mix chalao"],
+  a => [`😌 Thoda sukoon chahiye?`, `${a} ke gaane aapka wait kar rahe hain. Chai banao, gaana hum lagate hain ☕`, "▶️ Play karo"],
+  a => [`🎶 Gaana bhool gaye kya?`, `Kal wala mood phir se — ${a} se shuruaat karte hain, aage Dhun khud chalayega.`, "▶️ Wapas suno"],
+];
+function notifArtist() {
+  const pinned = follows.filter(a => a.pin); if (pinned.length) return pinned[0].name;
+  if (follows.length) return follows[0].name;
+  const t = liked[0] || recent[0]; return t ? String(t.artist || "Dhun").split(",")[0] : "Dhun";
+}
+function notifNextAt(hour, addDays) { const d = new Date(); d.setDate(d.getDate() + (addDays || 0)); d.setHours(hour, 5, 0, 0); if (d.getTime() <= Date.now() + 10 * 60e3) d.setDate(d.getDate() + 1); return d.getTime(); }
+function notifPlan() {
+  const ex = extras(); if (!ex || cfg.notify === false) return;
+  const day = Math.floor(Date.now() / 86400e3);
+  const mk = (id, at, i) => { const c = NOTIF_COPY[(day + i) % NOTIF_COPY.length](notifArtist()); const cont = recent[0]; const deep = i === 0 && cont ? { type: "song", id: cont.id } : { type: "mix" }; const title = i === 0 && cont ? `▶️ Wahi gaana, wahi mood — “${cont.title}”` : c[0]; const body = i === 0 && cont ? `${cont.artist} · Jahan chhoda tha, wahin se shuru karte hain 🎧` : c[1]; return { id, at, title, body, big: body + "\n\nDhun — Feel Every Beat 🎵", image: (cont && cont.thumb) || "", action: c[2], deep, channel: "mix" }; };
+  ex.notifySchedule({ items: [mk(9101, notifNextAt(19, 0), 0), mk(9102, notifNextAt(9, 1), 1)] }).catch(() => {});
+}
+function notifNewRelease() { // followed/pinned artist ka naya gaana -> rich notification (din me max 2, raat 10–subah 8 band)
+  try {
+    const ex = extras(); if (!ex || cfg.notify === false) return;
+    const h = new Date().getHours(); if (h >= 22 || h < 8) return;
+    const items = (relData && relData.items) || [];
+    const seen = new Set(store.get("notifRelSeen", []));
+    const today = dayKey(); const sent = store.get("notifRelDay", {});
+    const fresh = items.filter(x => x.isNew && !seen.has(x.id)).sort((a, b) => (isPinned(b.aid) - isPinned(a.aid)));
+    for (const x of fresh.slice(0, Math.max(0, 2 - (sent[today] || 0)))) {
+      ex.notifyShow({ id: 9200 + (parseInt(String(x.id).slice(-4), 10) || 0) % 500, title: `⭐ ${x.aname || x.artist || "Aapke artist"} ka naya gaana!`, body: `🎵 “${x.title}” aa gaya hai — sabse pehle aap suno!`, big: `🎵 “${x.title}”\n👤 ${x.aname || x.artist || ""}\n\nTap karo aur Dhun pe turant suno 🎧`, image: x.image || "", action: "▶️ Suno abhi", deep: { type: "album", id: x.id }, channel: "new" }).catch(() => {});
+      seen.add(x.id); sent[today] = (sent[today] || 0) + 1;
+    }
+    fresh.forEach(x => seen.add(x.id));
+    store.set("notifRelSeen", [...seen].slice(-200)); store.set("notifRelDay", sent);
+  } catch (e) {}
+}
+setInterval(notifNewRelease, 10 * 60e3); setTimeout(notifNewRelease, 20000);
+function deepOpen(deep) {
+  try {
+    if (!deep || !deep.type) return;
+    if (deep.type === "song" && deep.id) { const t = trackMap.get(deep.id) || recent.find(x => x.id === deep.id) || liked.find(x => x.id === deep.id); if (t) { playList([t], 0); setTimeout(openNP, 350); } else api("/api/song?id=" + encodeURIComponent(deep.id)).then(d => { if (d && d.track) { playList([d.track], 0); setTimeout(openNP, 350); } }).catch(() => {}); }
+    else if (deep.type === "album" && deep.id) collOpen("al:" + deep.id);
+    else if (deep.type === "artist" && deep.id) collOpen("ar:" + deep.id);
+    else if (deep.type === "mix") { const pool = [...liked, ...recent].filter((t, i, a) => a.findIndex(x => x.id === t.id) === i); if (pool.length) { shuffle = true; syncModes(); playList(smartOrder(pool, pool[0]), 0); setTimeout(openNP, 350); } else go("home"); }
+    else go("home");
+  } catch (e) {}
+}
+{ const rawRenderLibraryX = renderLibrary;
+  renderLibrary = function () {
+    const r = rawRenderLibraryX.apply(this, arguments);
+    try {
+      if (subView === "settings" && !view.querySelector("[data-act=notifyTg]")) {
+        const on = cfg.notify !== false;
+        const tmp = document.createElement("div");
+        tmp.innerHTML = `<h2>Notifications 🔔</h2><div class="setCard"><button class="setRow" data-act="notifyTg"><span><b>Dhun notifications</b><small>${on ? "On: naye gaane + daily mix ki khabar (din me 1-2 hi, raat ko band)" : "Off: koi notification nahi aayega"}</small></span><i class="sw${on ? " on" : ""}"></i></button><div class="setNote">Follow kiye artist ka naya gaana aate hi khabar milegi. Spam nahi — raat 10 se subah 8 tak chup.</div></div>`;
+        const foot = view.querySelector(".dhunFoot") || view.querySelector(".verTag");
+        if (foot) foot.before(...tmp.childNodes); else view.append(...tmp.childNodes);
+      }
+    } catch (e) {}
+    return r;
+  };
+}
+view.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act=notifyTg]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const on = cfg.notify === false;
+  cfg.notify = on; saveCfg();
+  if (on) {
+    const ex = extras();
+    if (ex) { const r = await ex.notifyPerm(true).catch(() => null); if (r && r.granted === false && !r.asked) toast("Notification permission band hai — phone settings se on karo"); else toast("🔔 Notifications on!"); notifPlan(); }
+    else if ("Notification" in window) { const p = await Notification.requestPermission().catch(() => "denied"); toast(p === "granted" ? "🔔 Notifications on! (tab khula rahe to khabar milegi)" : "Browser ne notification roka hai"); }
+    else toast("Is browser me notifications nahi chalte");
+  } else { const ex = extras(); if (ex) ex.notifyCancel().catch(() => {}); toast("Notifications band"); }
+  rerender();
+}, true);
+
+// ---------- Android Auto 🚗: browse lists + playback state native ko, car ke command yahan ----------
+let carSyncT = 0, carLastHash = "";
+function carPayload() {
+  const slimL = (l, n) => (l || []).slice(0, n).map(t => ({ id: t.id, title: t.title, artist: t.artist, album: t.album || "", dur: t.dur || 0, thumb: t.thumb || "", src: t.src || "" }));
+  return {
+    recent: slimL(recent, 30), liked: slimL(liked, 50),
+    follows: follows.slice().sort((a, b) => (b.pin || 0) - (a.pin || 0)).map(a => ({ id: a.id, name: a.name, image: a.image || "", pin: a.pin ? 1 : 0 })),
+    playlists: playlists.slice(0, 20).map(p => ({ id: p.id, name: p.name, tracks: slimL(p.tracks, 60) })),
+    queue: slimL(queue, 100), qi,
+  };
+}
+function carSync() {
+  const ex = extras(); if (!ex) return;
+  try { const j = JSON.stringify(carPayload()); if (j === carLastHash) return; carLastHash = j; ex.carSync({ json: j }).catch(() => {}); } catch (e) {}
+}
+function carSyncSoon() { clearTimeout(carSyncT); carSyncT = setTimeout(carSync, 800); }
+function carState() {
+  const ex = extras(); if (!ex) return;
+  const t = queue[qi];
+  ex.carState({ json: JSON.stringify({ title: t ? t.title : "Dhun", artist: t ? t.artist : "", album: t ? t.album || "" : "", art: t ? t.thumb || "" : "", playing: !!P.playing(), pos: Math.floor(P.time() || 0), dur: Math.floor(P.dur() || (t && t.dur) || 0), id: t ? t.id : "" }) }).catch(() => {});
+}
+function carCommand(c) {
+  try {
+    if (!c || !c.action) return;
+    if (c.action === "play") { if (queue[qi]) P.play(); else if (recent[0]) playList(recent.slice(), 0); }
+    else if (c.action === "pause") P.pause();
+    else if (c.action === "next") next(false);
+    else if (c.action === "prev") prev();
+    else if (c.action === "seek") P.seek(Math.max(0, +c.pos || 0));
+    else if (c.action === "playId") {
+      const listsAll = { recent, liked, queue };
+      let list = listsAll[c.list] || null;
+      if (!list && String(c.list || "").startsWith("pl:")) { const p = playlists.find(x => x.id === String(c.list).slice(3)); list = p ? p.tracks : null; }
+      const i = list ? list.findIndex(t => t.id === c.id) : -1;
+      if (list && i >= 0) playList(list.slice(), i);
+      else if (c.id) api("/api/song?id=" + encodeURIComponent(c.id)).then(d => { if (d && d.track) playList([d.track], 0); }).catch(() => {});
+    }
+    else if (c.action === "artist" && c.id) { api("/api/artist?id=" + encodeURIComponent(c.id)).then(d => { if (d && d.items && d.items.length) playList(d.items, 0); }).catch(() => {}); }
+    else if (c.action === "search") {
+      const q = String(c.query || "").trim();
+      if (!q) { if (queue[qi]) P.play(); else if (recent[0]) playList(recent.slice(), 0); }
+      else api("/api/search?q=" + encodeURIComponent(q)).then(d => { const it = (d && d.items) || []; if (it.length) playList(it, 0); }).catch(() => {});
+    }
+    setTimeout(carState, 400);
+  } catch (e) {}
+}
+{ const ex = extras();
+  if (ex) {
+    ex.onEvent(ev => { try { if (!ev) return; if (ev.type === "car") carCommand(ev); else if (ev.type === "deep") deepOpen(ev.deep); } catch (e) {} });
+    ex.getPending().then(r => {
+      if (!r) return;
+      if (r.crash) crashSend({ msg: "Native crash: " + String(r.crash.msg || "").slice(0, 200), stack: String(r.crash.stack || "") });
+      if (r.cmd) setTimeout(() => carCommand(r.cmd), 900);
+      if (r.deep) setTimeout(() => deepOpen(r.deep), 900);
+    }).catch(() => {});
+    setTimeout(() => { carSync(); carState(); notifPlan(); }, 2500);
+    setInterval(() => { carSync(); if (P.playing()) carState(); }, 5000);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { carSync(); carState(); } });
+  }
+}
+{ const rawUpdateMetaX = updateMeta;
+  updateMeta = function (t) { const r = rawUpdateMetaX.apply(this, arguments); carSyncSoon(); setTimeout(carState, 300); if (karaokeOn && t) karaokeTick(true); return r; };
+  const rawSyncPlayX = syncPlay;
+  syncPlay = function () { const r = rawSyncPlayX.apply(this, arguments); setTimeout(carState, 200); if (karaokeOn) karaokeTick(true); return r; };
+}
+window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crashSend };
 })();
 
 // ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====

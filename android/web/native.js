@@ -174,4 +174,19 @@
     openSettings: function () { return UP ? UP.openInstallSettings() : Promise.resolve(); }
   };
   window.DhunNative.bg = function (on, title, artist) { try { if (BG) BG.set({ on: !!on, title: String(title || "Dhun"), artist: String(artist || "") }); } catch (e) {} };
+
+  // 7) v2.0.0: DhunExtras — Android Auto, rich notifications, native crash report
+  var EX = P.DhunExtras;
+  if (EX) {
+    window.DhunNative.extras = {
+      notifyPerm: function (ask) { return EX.notifyPerm({ ask: !!ask }); },
+      notifySchedule: function (o) { return EX.notifySchedule(o); },
+      notifyShow: function (o) { return EX.notifyShow(o); },
+      notifyCancel: function () { return EX.notifyCancel(); },
+      carSync: function (o) { return EX.carSync(o); },
+      carState: function (o) { return EX.carState(o); },
+      getPending: function () { return EX.getPending(); },
+      onEvent: function (fn) { try { EX.addListener("extrasEvent", function (d) { try { fn(d || {}); } catch (e) {} }); } catch (e) {} }
+    };
+  }
 })();
