@@ -5515,7 +5515,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 67, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 68, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5894,3 +5894,83 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
   } catch (e) {}
 })();
 
+
+// ===== v2.0.0: 31 Dec raat 12 baje (IST) — 10 se countdown, phir rockets + fireworks + "Happy New Year" wish (naya animation; purane chhede nahi) =====
+(function () {
+  const IST = 19800e3;
+  const tgt = () => { const t = new Date(Date.now() + IST); const Y = t.getUTCMonth() === 11 ? t.getUTCFullYear() + 1 : t.getUTCFullYear(); return { Y, at: Date.UTC(Y, 0, 1) - IST }; };
+  const test = /nytest=1/.test(location.search);
+  let ov = null, cv = null, cx = null, raf = 0, rockets = [], parts = [], endAt = 0, cdEl = null, lastLaunch = 0;
+  function css() {
+    if (document.getElementById("nyCss")) return;
+    const s = document.createElement("style"); s.id = "nyCss";
+    s.textContent = `#nyOv{position:fixed;inset:0;z-index:99999;background:radial-gradient(ellipse at 50% 120%,rgba(88,28,135,.55),rgba(2,6,23,.92) 60%);display:flex;align-items:center;justify-content:center;flex-direction:column;opacity:0;transition:opacity .6s;-webkit-tap-highlight-color:transparent}
+#nyOv.on{opacity:1}#nyOv canvas{position:absolute;inset:0;width:100%;height:100%}
+#nyOv .nyW{position:relative;text-align:center;color:#fff;padding:0 24px;pointer-events:none}
+#nyOv .nyY{font:800 clamp(64px,22vw,150px)/1 system-ui,-apple-system,sans-serif;background:linear-gradient(90deg,#22d3ee,#a855f7,#f43f5e,#facc15,#22d3ee);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nyGrad 3s linear infinite,nyPop .9s cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 0 24px rgba(168,85,247,.6))}
+#nyOv .nyT{font:800 clamp(28px,8vw,52px)/1.15 system-ui,-apple-system,sans-serif;margin-top:10px;text-shadow:0 0 18px rgba(34,211,238,.8);animation:nyPop .9s .25s cubic-bezier(.2,1.6,.4,1) both}
+#nyOv .nyS{font:500 17px/1.4 system-ui,-apple-system,sans-serif;opacity:.85;margin-top:12px;animation:nyUp .8s .6s both}
+#nyOv .nyX{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:rgba(255,255,255,.55);font:500 13px system-ui,sans-serif;animation:nyUp .8s 2s both}
+#nyOv .nyCd{font:900 clamp(120px,45vw,260px)/1 system-ui,-apple-system,sans-serif;color:#fff;text-shadow:0 0 40px rgba(34,211,238,.9),0 0 80px rgba(168,85,247,.7)}
+#nyOv .nyCd.b{animation:nyBeat 1s ease-out both}
+@keyframes nyGrad{to{background-position:300% 0}}@keyframes nyPop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes nyUp{from{transform:translateY(18px);opacity:0}to{transform:none;opacity:1}}@keyframes nyBeat{0%{transform:scale(1.6);opacity:0}25%{opacity:1}100%{transform:scale(.85);opacity:.15}}`;
+    document.head.appendChild(s);
+  }
+  function open() {
+    if (ov) return; css();
+    ov = document.createElement("div"); ov.id = "nyOv"; ov.innerHTML = `<canvas></canvas><div class="nyW"></div>`;
+    document.body.appendChild(ov); requestAnimationFrame(() => ov && ov.classList.add("on"));
+    cv = ov.querySelector("canvas"); cx = cv.getContext("2d"); size(); window.addEventListener("resize", size);
+    ov.addEventListener("click", () => { if (!cdEl) close(); });
+  }
+  function size() { if (!cv) return; const d = Math.min(2, window.devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; cx.setTransform(d, 0, 0, d, 0, 0); }
+  function close() { if (!ov) return; const o = ov; ov = null; cancelAnimationFrame(raf); raf = 0; rockets = []; parts = []; cdEl = null; window.removeEventListener("resize", size); o.classList.remove("on"); setTimeout(() => o.remove(), 650); }
+  function countdown(n) {
+    open(); const w = ov.querySelector(".nyW");
+    if (!cdEl) { w.innerHTML = `<div class="nyCd"></div>`; cdEl = w.firstChild; }
+    if (cdEl.textContent !== String(n)) { cdEl.textContent = n; cdEl.classList.remove("b"); void cdEl.offsetWidth; cdEl.classList.add("b"); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} }
+  }
+  function celebrate(Y) {
+    open(); cdEl = null;
+    ov.querySelector(".nyW").innerHTML = `<div class="nyY">${Y}</div><div class="nyT">Happy New Year 🎆</div><div class="nyS">Naya saal, nayi dhun — party time! 🥳</div>`;
+    if (!ov.querySelector(".nyX")) { const x = document.createElement("div"); x.className = "nyX"; x.textContent = "Tap karke band karo"; ov.appendChild(x); }
+    try { navigator.vibrate && navigator.vibrate([60, 40, 60, 40, 120]); } catch (e) {}
+    endAt = Date.now() + 30000; for (let i = 0; i < 5; i++) setTimeout(launch, i * 180);
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  const COLS = ["#22d3ee", "#a855f7", "#f43f5e", "#facc15", "#34d399", "#fb923c", "#ffffff", "#60a5fa"];
+  function launch() {
+    const W = innerWidth, H = innerHeight;
+    rockets.push({ x: W * (0.12 + Math.random() * 0.76), y: H + 10, vx: (Math.random() - 0.5) * 1.6, vy: -(H / 62) * (0.85 + Math.random() * 0.3), ty: H * (0.12 + Math.random() * 0.33), c: COLS[(Math.random() * COLS.length) | 0], tr: [] });
+  }
+  function boom(r) {
+    const n = 70 + ((Math.random() * 40) | 0), c2 = COLS[(Math.random() * COLS.length) | 0], ring = Math.random() < 0.35;
+    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, sp = ring ? 4.2 : 1 + Math.random() * 4.5; parts.push({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: 1, d: 0.009 + Math.random() * 0.012, c: Math.random() < 0.5 ? r.c : c2 }); }
+  }
+  function frame(t) {
+    raf = 0; if (!ov || !cx) return;
+    const W = innerWidth, H = innerHeight;
+    cx.globalCompositeOperation = "destination-out"; cx.fillStyle = "rgba(0,0,0,.22)"; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = "lighter";
+    if (Date.now() < endAt && Date.now() - lastLaunch > 420 + Math.random() * 500) { lastLaunch = Date.now(); launch(); if (Math.random() < 0.35) launch(); }
+    for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.tr.push([r.x, r.y]); if (r.tr.length > 10) r.tr.shift(); r.x += r.vx; r.y += r.vy; r.vy += 0.12;
+      cx.strokeStyle = r.c; cx.lineWidth = 2.2; cx.beginPath(); r.tr.forEach((p, k) => k ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.lineTo(r.x, r.y); cx.stroke();
+      cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(r.x, r.y, 2.4, 0, 7); cx.fill();
+      if (r.y <= r.ty || r.vy >= -0.5) { boom(r); rockets.splice(i, 1); } }
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.06; p.l -= p.d;
+      if (p.l <= 0) { parts.splice(i, 1); continue; } cx.globalAlpha = Math.max(0, p.l); cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, 2.1, 0, 7); cx.fill(); }
+    cx.globalAlpha = 1;
+    if (Date.now() > endAt && !rockets.length && !parts.length) { setTimeout(close, 400); return; }
+    raf = requestAnimationFrame(frame);
+  }
+  if (test) { setTimeout(() => { let n = 5; const s = setInterval(() => { if (n > 0) countdown(n--); else { clearInterval(s); celebrate(tgt().Y); } }, 1000); }, 1500); return; }
+  setInterval(() => {
+    try {
+      if (document.hidden) return;
+      const { Y, at } = tgt(), d = at - Date.now(), k = "nyShown" + Y;
+      if (d > 0 && d <= 10500) { countdown(Math.max(1, Math.ceil(d / 1000))); return; }
+      if (d <= 0 && d > -3600e3 && !store.get(k)) { store.set(k, true); celebrate(Y); return; } // 12:00 se 1 baje tak pehli baar app khole to bhi
+      if (d > 0 && cdEl) close();
+    } catch (e) {}
+  }, 500);
+})();
