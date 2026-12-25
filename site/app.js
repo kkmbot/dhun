@@ -557,6 +557,7 @@ function syncDlBtn() {
 const EQF = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const EQP = { "Flat": [0,0,0,0,0,0,0,0,0,0], "Bass Boost": [7,6,5,3,1,0,0,0,0,0], "Vocal": [-2,-2,-1,1,3,4,4,2,0,-1], "Treble": [0,0,0,0,0,1,2,4,6,7], "Bass + Treble": [6,5,3,1,0,0,1,3,5,6], "Pop": [-1,1,3,4,3,0,-1,-1,0,1], "Rock": [5,4,2,0,-1,-1,1,3,4,5], "Party": [6,5,2,0,-1,0,1,3,5,5], "Soft": [-1,0,1,2,2,1,0,-2,-3,-4] };
 let eqOn = store.get("eqOn", false), eqPreset = store.get("eqPreset", "Flat"), eqGains = store.get("eqGains", EQP.Flat.slice());
+if (!store.get("eqRst57", false)) { eqOn = false; store.set("eqOn", false); store.set("eqRst57", true); } // one-time: Equalizer starts Off (it blocks AutoMix)
 let actx = null, eqNodes = [], preGain = null, analyser = null, eqRouted = false;
 const eqType = i => i === 0 ? "lowshelf" : i === EQF.length - 1 ? "highshelf" : "peaking";
 function eqRoute() {
@@ -5456,7 +5457,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 56, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 57, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
