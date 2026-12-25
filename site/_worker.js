@@ -1919,7 +1919,7 @@ export default {
         const b = await impBody(req); return J({ results: await impMatch(b.tracks) });
       }
       if (req.method === "OPTIONS" && p.startsWith("/api/import")) return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
-      if (p === "/api/tg/editpost") { // TEMP v2.1: @rg_botz post 8 English update + naya logo (key-gated, baad me remove)
+      if (p === "/api/chanpost") { // TEMP v2.1: @rg_botz post 8 English update + naya logo (key-gated, baad me remove) [chanpost]
         if (String(u.searchParams.get("k") || "") !== "dhun-tg-ed1t-9f3k2" || !env.BOT_TOKEN) return J({ ok: false, msg: "nope" }, 403);
         const text = u.searchParams.get("text") || "";
         const r = { ok: true };

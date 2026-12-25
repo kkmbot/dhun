@@ -1,7 +1,8 @@
 {
-  "versionCode": 48,
-  "versionName": "2.0.2",
+  "versionCode": 49,
+  "versionName": "2.1.0",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🎨 Logo pakka fix: website aur app dono me ab same saaf logo, splash screen wapas purana (jo sahi tha).",
-  "force": false
+  "notes": "🎉 Dhun v2.1.0 — naya glow icon, Songs For You mix, YouTube playlist import, background play, back button, in-app update, better SEO. Sab kuch sync!",
+  "force": false,
+  "bytes": 6499363
 }
