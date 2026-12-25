@@ -127,6 +127,7 @@ function renderHome() {
     h += `<h2>Top Picks</h2><div class="car">${Array(5).fill('<div class="tile"><img class="skel"></div>').join("")}</div>`;
   }
   view.innerHTML = h;
+  try { if (window.__festChecked && homeData && ((homeData.fest || {}).id || null) !== ((window.__fest || {}).id || null)) { homeData = null; store.set("homeCache", null); } } catch (e) {} // v2.0.0: festival khatam -> purani festival shelves/card hatao
   const hq = homeQ(); // v2.0.0: har user ki apni feed (bhasha + artists), taste badle to feed bhi
   if (!homeLoading && (!homeData || Date.now() - (homeData.at || 0) > 6 * 3600e3 || (tgMe.linked && !homeData.personal) || (hq && (homeData.hq || "") !== hq && Date.now() - (homeData.at || 0) > 30 * 60e3))) {
     homeLoading = true;
@@ -5515,7 +5516,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 71, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 72, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5727,6 +5728,7 @@ document.addEventListener("click", e => { // Check for Update -> /api/app-versio
 }, true);
 try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
 
+try { Object.defineProperty(window, "__dhunMixing", { get: () => !!(mixFade || mixBusy) }); window.__dhunSyncQ = () => { try { syncQ(); } catch (e) {} }; window.__dhunHome = () => { try { if (curTab === "home" && !subView) renderHome(); } catch (e) {} }; } catch (e) {} // v2.0.0: neeche wale (bahar ke) animation blocks ke liye bridge
 })();
 
 // ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====
@@ -5770,13 +5772,11 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     try { document.dispatchEvent(new CustomEvent("festchange")); } catch (e) {}
   }
   async function check() { try { const r = await fetch("/api/theme", { cache: "no-store" }); const j = await r.json(); window.__festChecked = true; window.__fest = (j && j.fest) || null; festStale(j && j.fest); apply(j && j.fest); } catch (e) {} }
-  function festStale(f) { // v2.0.0: festival khatam -> purani home cache ka "Merry Christmas" card / shelves bhi hatao
-    try { if (typeof homeData === "undefined" || !homeData || !homeData.fest) return; if (f && f.id === homeData.fest.id) return;
-      homeData = null; store.set("homeCache", null); if (typeof curTab === "string" && curTab === "home" && !subView && typeof renderHome === "function") renderHome(); } catch (e) {} }
+  function festStale(f) {} // v2.0.0: ye kaam ab main code (renderHome) karta hai — festchange pe __dhunHome se home dobara banta hai
   check();
   setInterval(check, 30 * 60 * 1000); // har 30 min — festival shuru/hone par khud lagta/hat jata hai
   document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
-  document.addEventListener("festchange", () => { try { if (typeof curTab === "string" && curTab === "home" && !subView && typeof renderHome === "function") renderHome(); } catch (e) {} }); // card + garland turant update
+  document.addEventListener("festchange", () => { try { if (window.__dhunHome) window.__dhunHome(); } catch (e) {} }); // card + garland turant update
   // ---- snowfall (Christmas) — pure app ke upar, touch nahi rokta ----
   let snowOn = false, snowRAF = 0, snowCv = null, snowCtx = null, flakes = [];
   function festSnow(on) {
@@ -5813,7 +5813,7 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     const $id = id => document.getElementById(id);
     const letters = () => "Mixing".split("").map((c, i) => `<span style="--i:${i}">${c}</span>`).join("");
     function setMixing() { const b = $id("npQ"); if (b && !b.classList.contains("amxMixing")) { b.innerHTML = letters(); b.classList.add("amxMixing"); } }
-    function clearMixing() { const b = $id("npQ"); if (b && b.classList.contains("amxMixing")) { b.classList.remove("amxMixing"); if (typeof syncQ === "function") syncQ(); } }
+    function clearMixing() { const b = $id("npQ"); if (b && b.classList.contains("amxMixing")) { b.classList.remove("amxMixing"); if (window.__dhunSyncQ) window.__dhunSyncQ(); } }
     function overlayArt(img, src, radius) { // purani artwork upar rakh ke fade-out — neeche nayi dikhti hai
       if (!img || !src) return;
       const r = img.getBoundingClientRect();
@@ -5858,7 +5858,7 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
       const curArt = a && a.getAttribute("src"), curMini = m && m.getAttribute("src");
       const curBg = bg && bg.style.backgroundImage;
       if (!inited) { inited = true; lastArt = curArt || ""; lastMini = curMini || ""; lastBg = curBg || ""; return; }
-      const mixing = !!(typeof mixFade !== "undefined" && mixFade);
+      const mixing = !!window.__dhunMixing; // v2.0.0: ye block main scope ke bahar hai, isliye bridge se (pehle hamesha false tha -> Mixing sirf 2.8s dikhta tha)
       const changed = !!(curArt && lastArt && curArt !== lastArt);
       if ((changed || mixing) && !on) { on = true; until = Date.now() + 2800; start(); }
       else if (changed && on) { until = Date.now() + 2800; start(); } // beech me ek aur change
@@ -5970,7 +5970,7 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
       if (document.hidden) return;
       const { Y, at } = tgt(), d = at - Date.now(), k = "nyShown" + Y;
       if (d > 0 && d <= 10500) { countdown(Math.max(1, Math.ceil(d / 1000))); return; }
-      if (d <= 0 && d > -3600e3 && !store.get(k)) { store.set(k, true); celebrate(Y); return; } // 12:00 se 1 baje tak pehli baar app khole to bhi
+      if (d <= 0 && d > -3600e3 && !localStorage.getItem("m_" + k)) { try { localStorage.setItem("m_" + k, "true"); } catch (e) {} celebrate(Y); return; } // (main IIFE ke bahar hai, isliye store nahi) // 12:00 se 1 baje tak pehli baar app khole to bhi
       if (d > 0 && cdEl) close();
     } catch (e) {}
   }, 500);
