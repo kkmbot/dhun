@@ -1,8 +1,8 @@
 {
-  "versionCode": 51,
-  "versionName": "2.1.2",
+  "versionCode": 50,
+  "versionName": "2.1.1",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
   "notes": "🔧 Fix: website/app khulte hi hang ho jaati thi (Christmas garland ka loop), home pe garland 2 baar dikhna, aur 'Songs for' tile tap pe crash — sab theek.",
   "force": false,
-  "bytes": 6500791
+  "bytes": 6500483
 }
