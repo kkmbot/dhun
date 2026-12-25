@@ -73,7 +73,12 @@ function toast(msg, ms) { const t = $("#toast"); t.textContent = msg; t.classLis
 const DEALS_JOIN_DEFAULT = "https://t.me/bestdeal_shoppingonline";
 let deals = (() => { const c = store.get("dealsCache", null); return c && Array.isArray(c.items) ? c : { items: [], join: DEALS_JOIN_DEFAULT, at: 0 }; })();
 let dealIdx = 0, dealTimer = 0, dealLoading = false;
-async function api(path) { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function api(path) { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return exFilter(await r.json()); }
+function exFilter(d, depth = 0) { // v2.0.0: Settings me Explicit off -> explicit gaane har list se hatao
+  try { if (cfg.explicit !== false || !d || depth > 4) return d;
+    if (Array.isArray(d)) return d.filter(x => !(x && x.ex === 1)).map(x => x && typeof x === "object" ? exFilter(x, depth + 1) : x);
+    if (typeof d === "object") for (const k of ["items", "songs", "results", "shelves", "rows", "tracks"]) if (Array.isArray(d[k])) d[k] = exFilter(d[k], depth + 1);
+  } catch (e) {} return d; }
 const trackMap = new Map(); // id -> track, for click handlers
 function reg(list) { list.forEach(t => trackMap.set(t.id, t)); return list; }
 
@@ -239,6 +244,7 @@ function renderSettings() {
     <div class="setLbl">On Wi‑Fi</div>${segHTML("qWifi", ["320", "160", "96"])}
     <div class="setLbl">On mobile data</div>${segHTML("qCell", ["320", "160", "96", "48"])}
     <button class="setRow" data-act="saver"><span><b>Data saver mode</b><small>Use the mobile data quality right now</small></span><i class="sw${cfg.saver ? " on" : ""}"></i></button>
+    <button class="setRow" data-act="explicitTg"><span><b>Explicit songs</b><small>${cfg.explicit === false ? "Off: gaali / 18+ wale gaane nahi aayenge" : "On: saare gaane aayenge"}</small></span><i class="sw${cfg.explicit === false ? "" : " on"}"></i></button>
     <div class="setNote">${auto ? `Your browser says you're on <b>${c.type === "cellular" ? "mobile data" : "Wi‑Fi"}</b>, so quality switches automatically.` : `iPhone doesn't tell websites if you're on Wi‑Fi or mobile data, so <b>turn on Data saver when you leave Wi‑Fi</b>. Quick switch: tap the quality badge under the progress bar on the Now Playing screen.`}<br>Playing now at: <b>${cell ? "Data saver" : "Wi‑Fi"} · ${curQ()} kbps</b></div>
   </div>
   <h2>Download to Telegram</h2>
@@ -294,6 +300,7 @@ view.addEventListener("click", e => {
     if (a === "eqToggle") { setEq(!eqOn); return rerender(); }
     if (a === "automix") { cfg.automix = cfg.automix === false; saveCfg(); if (cfg.automix === false) mixAbort(); toast(cfg.automix ? "AutoMix on 🎚️" : "AutoMix off"); return rerender(); }
     if (a === "saver") return setSaver(!cfg.saver);
+    if (a === "explicitTg") { cfg.explicit = cfg.explicit === false; saveCfg(); homeData = null; store.set("homeCache", null); fy = null; store.set("fyCache", null); toast(cfg.explicit ? "Explicit songs on" : "Explicit songs off 🚫"); return rerender(); }
     if (a === "preset") { if (!eqOn) setEq(true); setPreset(act.dataset.p); return rerender(); }
     if (a === "eqReset") { setPreset("Flat"); return rerender(); }
     if (a === "q") { cfg[act.dataset.k] = act.dataset.v; saveCfg(); applyQualityNow(); return rerender(); }
@@ -1109,7 +1116,7 @@ function impRefresh() { // update the sheet only if it is open and showing impor
 }
 async function impPost(path, body) {
   const r = await fetch(IMP_BASE + path, { method: "POST", headers: { "content-type": "text/plain;charset=UTF-8" }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
+  if (!r.ok) throw new Error("HTTP " + r.status); return exFilter(await r.json());
 }
 async function impStart(raw) {
   raw = String(raw || "").trim();
@@ -5516,7 +5523,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 73, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 74, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5755,6 +5762,9 @@ document.addEventListener("click", e => {
   if (!smartShuf) { smartShuf = true; store.set("smartShuf", true); smartSync(); toast("✨ Smart Shuffle — beech me aapke taste ke naye gaane"); smartFill(); }
   else { smartShuf = false; store.set("smartShuf", false); shuffle = false; smartClear(); syncModes(); smartSync(); toast("Shuffle off"); }
 }, true);
+{ const rawPLx = playList; playList = function (list, i) { // v2.0.0: Explicit off -> explicit gaane queue me bhi nahi
+  try { if (cfg.explicit === false && Array.isArray(list) && list.some(t => t && t.ex === 1)) { const cur = list[i || 0]; const f = list.filter(t => !(t && t.ex === 1)); if (!f.length) { toast("Ye sab explicit gaane hain — Settings me Explicit on karo"); return; } i = cur && cur.ex !== 1 ? f.indexOf(cur) : 0; list = f; } } catch (e) {}
+  return rawPLx.call(this, list, i); }; }
 { const rawPL = playList; playList = function () { const r = rawPL.apply(this, arguments); if (smartShuf && shuffle) setTimeout(smartFill, 400); return r; }; }
 setTimeout(smartSync, 500);
 setInterval(() => { try { if (smartShuf && shuffle && !smartBusy && queue.length && !queue.slice(qi + 1).some(t => t && t.smart)) smartFill(); } catch (e) {} }, 20000); // queue khatam hone lage to aur naye

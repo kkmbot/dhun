@@ -185,7 +185,7 @@ function svTrack(x) {
   url = url.replace(/^https:\/\/[^/]+/, "https://aac.saavncdn.com").replace(/_96(_p)?\.mp4/, m["320kbps"] === "true" ? "_320.mp4" : "_160.mp4");
   const pa = (m.artistMap?.primary_artists || []).map(a => ent(a.name));
   const sub = ent(x.subtitle || "").split(" - ")[0];
-  return { id: x.id, src: "saavn", title: ent(x.title || x.song), artist: pa.slice(0, 3).join(", ") || sub, album: ent(m.album || ""), dur: +m.duration || 0, thumb: (x.image || "").replace(/(150x150|50x50)/, "500x500"), url, lang: x.language || "" };
+  return { id: x.id, src: "saavn", title: ent(x.title || x.song), artist: pa.slice(0, 3).join(", ") || sub, album: ent(m.album || ""), dur: +m.duration || 0, thumb: (x.image || "").replace(/(150x150|50x50)/, "500x500"), url, lang: x.language || "", ...(String(x.explicit_content) === "1" ? { ex: 1 } : {}) }; // v2.0.0: explicit flag (Settings me filter)
 }
 const svList = a => (a || []).map(svTrack).filter(Boolean);
 async function svSearch(q, n = 40) { const j = await sv("search.getResults", { q, n: String(n), p: "1" }); return svList(j.results); }
