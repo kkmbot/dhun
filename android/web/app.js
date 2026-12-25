@@ -5515,7 +5515,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 68, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 69, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5525,7 +5525,8 @@ const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 2
     let name = dhunMyName();
     if (!name) { try { if (tgMe && tgMe.linked) name = realName(tgMe.first) || realName(String(tgMe.name || "").split(/\s+/)[0]); } catch (e) {} }
     const who = String(name).split(/\s+/)[0].slice(0, 18) || "Guest";
-    return Object.assign({}, g, { title: g.title.replace(/ (\S+)$/, `, ${who} $1`) });
+    const base = g.title.replace(/, [^,]+? (\S+)$/, " $1"); // v2.0.0: base greetData Telegram naam pehle hi jod deta tha -> "Good Night, Ravi, Ravi"
+    return Object.assign({}, g, { title: base.replace(/ (\S+)$/, `, ${who} $1`) });
   };
 })();
 (() => { // Settings inject: naam card + Check for Update card + real version tag
