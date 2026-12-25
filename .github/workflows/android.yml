@@ -102,6 +102,7 @@ jobs:
           VNAME=$(cat android/VERSION_NAME | tr -dc 0-9.)
           cp dist/Dhun-v$VNAME.apk site/files/dhun-app.apk
           BYTES=$(stat -c%s site/files/dhun-app.apk)
+          export VCODE VNAME BYTES
           node -e '
             const fs = require("fs");
             const v = JSON.parse(fs.readFileSync("site/app-version.json", "utf8"));
@@ -110,7 +111,6 @@ jobs:
             if (Number(process.env.BYTES) > 0) v.bytes = Number(process.env.BYTES);
             fs.writeFileSync("site/app-version.json", JSON.stringify(v, null, 2) + "\n");
           '
-          export VCODE VNAME BYTES
           git config user.name "kkmbot[bot]" && git config user.email "bot@dhun.local"
           git add site/files/dhun-app.apk site/app-version.json
           git diff --cached --quiet || git commit -q -m "[skip ci] v$VNAME signed APK site/files + app-version sync"
