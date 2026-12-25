@@ -763,6 +763,7 @@ const mixVolOK = (() => { try { const x = document.createElement("audio"); x.vol
 let mixFade = null, mixPre = null, mixBusy = false; const mixPrepped = new Set();
 const mixInfo = new Map();
 const mixOn = () => cfg.automix !== false && mixVolOK;
+const mixHid = () => document.hidden && !window.DHUN_NATIVE; // v2.0.0: app me screen lock / background me bhi AutoMix (Apple Music jaise); browser tab me pehle jaisa
 function mixSrcOf(t) {
   if (!t) return "";
   if (typeof isOff === "function" && isOff(t.id)) return offSrc(t.id);
@@ -814,7 +815,7 @@ function mixAbort() { // a seek / pause / skip mid-blend: the outgoing song stop
   if (!mixFade) return; clearInterval(mixFade.iv); const o = mixFade.old; mixFade = null; mixDrop(o); try { audio.volume = 1; } catch (e) {}
 }
 function mixMaybe() {
-  if (mixFade || mixBusy || !mixOn() || mode !== "audio" || eqRouted || document.hidden || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
+  if (mixFade || mixBusy || !mixOn() || mode !== "audio" || eqRouted || mixHid() || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
   const t = queue[qi], d = audio.duration; if (!t || !isFinite(d) || d < 40) return;
   const ti = mixAnalyse(t), info = ti && ti.v;
   const j = mixNextIndex(); if (j < 0) return;
@@ -857,7 +858,7 @@ function mixCommit(j, t, url, el, L) {
   mixFade = { old, el, iv: setInterval(step, 50) }; step();
   mixAnalyse(t);
 }
-setInterval(() => { if (!document.hidden && !audio.paused) mixMaybe(); }, 500);
+setInterval(() => { if (!mixHid() && !audio.paused) mixMaybe(); }, 500);
 function next(auto) {
   if (!queue.length) return;
   if (auto && repeat === 2) { P.seek(0); return P.play(); }
@@ -2833,7 +2834,7 @@ let mixSched = null;
 const mixAbortV22 = mixAbort;
 mixAbort = function () { if (mixSched) { clearTimeout(mixSched.t); mixSched = null; } return mixAbortV22.apply(this, arguments); };
 mixMaybe = function () {
-  if (mixFade || mixBusy || mixSched || !mixOn() || mode !== "audio" || eqRouted || document.hidden || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
+  if (mixFade || mixBusy || mixSched || !mixOn() || mode !== "audio" || eqRouted || mixHid() || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
   const t = queue[qi], d = audio.duration; if (!t || !isFinite(d) || d < 40) return;
   const ti = mixAnalyse(t), info = ti && ti.v;
   const j = mixNextIndex(); if (j < 0) return;
@@ -2850,7 +2851,7 @@ mixMaybe = function () {
   if (left > 1.3) return;
   const tok = loadToken, go = () => {
     mixSched = null;
-    if (tok !== loadToken || mixFade || mixBusy || audio.paused || userPaused || document.hidden || queue[j] !== n) return;
+    if (tok !== loadToken || mixFade || mixBusy || audio.paused || userPaused || mixHid() || queue[j] !== n) return;
     const nv = ni && ni.v, head = nv ? (nv.per ? Math.max(0, nv.first - 0.03) : nv.head) : 0;
     const L = Math.max(1, Math.min(plan.L, (plan.end - audio.currentTime)));
     mixStart(j, n, url, L, head);
@@ -4239,7 +4240,7 @@ rateApply = function () { // speed setting × AutoMix tempo factor (el._tm)
   for (const el of [audio, mixPre]) { if (!el) continue; try { el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true; const w = r * (el._tm || 1); if (Math.abs(el.playbackRate - w) > 0.001) el.playbackRate = w; el.defaultPlaybackRate = r; } catch (e) {} }
 };
 function mx3Pre() { // pick the plan for the coming blend; glide the outgoing song toward the middle tempo before it starts
-  if (mixFade || mixBusy || !mixOn() || mode !== "audio" || eqRouted || document.hidden || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
+  if (mixFade || mixBusy || !mixOn() || mode !== "audio" || eqRouted || mixHid() || userPaused || audio.paused || (typeof jamOn === "function" && jamOn())) return;
   const t = queue[qi], d = audio.duration; if (!t || !isFinite(d) || d < 40 || (typeof isPod === "function" && isPod(t))) return;
   const j = mixNextIndex(); if (j < 0) return;
   const n = queue[j]; if (!mixInfo.has(n.id) && d - audio.currentTime < 100) mixAnalyse(n); // read the next song early (≈1.5 MB at 48 kbps), so its tempo is known in time
@@ -5455,7 +5456,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 55, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 56, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5724,6 +5725,24 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     tick();
   }
 
+// ===== v2.0.0: AutoMix animation (Apple Music style) — blend ke time Now Playing + mini player pe "AutoMix" pill, glow aur artwork crossfade =====
+(function () {
+  try {
+    let on = false, pill = null, mp = null, lastArt = "";
+    const mk = cls => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); d.innerHTML = '<span class="amxBars"><i></i><i></i><i></i><i></i></span><span class="amxTxt">AutoMix</span>'; return d; };
+    const tick = () => {
+      const now = !!(typeof mixFade !== "undefined" && mixFade);
+      if (now === on) return; on = now;
+      const wrap = document.getElementById("npArtWrap"), mini = document.getElementById("mini");
+      if (on) {
+        if (wrap && (!pill || !pill.isConnected)) { pill = mk("amxPill"); wrap.appendChild(pill); }
+        const art = document.getElementById("npArt"); if (art) { art.classList.remove("amxSwap"); void art.offsetWidth; art.classList.add("amxSwap"); }
+        document.body.classList.add("amxOn");
+      } else document.body.classList.remove("amxOn");
+    };
+    setInterval(tick, 200);
+  } catch (e) {}
+})();
 })();
 
 // ===== v2.0.0: naye animations — tap glow (button/tile pe) + scroll reveal (sections). Purane animations alag hain, unhe nahi chhoota =====
@@ -5746,3 +5765,4 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     scan();
   } catch (e) {}
 })();
+
