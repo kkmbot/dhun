@@ -1454,7 +1454,7 @@ html.lite #app::before,html.lite #np::after,html.lite .greet::after{display:none
 @media (prefers-reduced-motion:reduce){#dhunTapFx{display:none}.dhunRv{animation:none}}
 /* AutoMix transition animation (Apple Music style) — "Mixing" progress ke neeche, artwork morph */
 #npQ.amxMixing{display:inline-flex;align-items:center;gap:0;font:600 12px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif;letter-spacing:.02em;color:#fff}
-#npQ.amxMixing span{display:inline-block;background:linear-gradient(90deg,#fff 0%,#ff7eb3 32%,#a78bfa 58%,#fff 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amxShine 2.2s linear infinite,amxBob 1.6s ease-in-out infinite;animation-delay:calc(var(--i)*-.18s),calc(var(--i)*-.14s)}
+#npQ.amxMixing span,.amxMiniPill span{display:inline-block;background:linear-gradient(90deg,#fff 0%,#ff7eb3 32%,#a78bfa 58%,#fff 85%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:amxShine 2.2s linear infinite,amxBob 1.6s ease-in-out infinite;animation-delay:calc(var(--i)*-.18s),calc(var(--i)*-.14s)}
 @keyframes amxBob{0%,100%{transform:translateY(.8px)}50%{transform:translateY(-1.6px)}}
 .amxOldArt{position:fixed;z-index:45;object-fit:cover;pointer-events:none;opacity:1;transform:scale(1);filter:blur(0) saturate(1);transition:opacity 1.7s ease,transform 1.7s cubic-bezier(.2,.8,.2,1),filter 1.7s ease}
 .amxOldArt.go{opacity:0;transform:scale(1.045);filter:blur(10px) saturate(1.35)}
@@ -1468,4 +1468,6 @@ body.amxOn #miniArt{animation:amxMiniG 1.6s ease-in-out infinite}
 @keyframes amxMiniG{0%,100%{box-shadow:0 0 0 0 rgba(167,139,250,0)}50%{box-shadow:0 0 0 2px rgba(255,126,179,.85),0 0 16px 2px rgba(167,139,250,.6)}}
 body.amxOn #npArtWrap{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 60px -10px rgba(167,139,250,.55);transition:box-shadow .6s ease}
 @keyframes amxShine{0%{background-position:120% 0}100%{background-position:-120% 0}}
+.amxMiniPill{position:fixed;z-index:42;display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;background:rgba(20,18,28,.62);-webkit-backdrop-filter:blur(16px) saturate(1.6);backdrop-filter:blur(16px) saturate(1.6);border:1px solid rgba(255,255,255,.18);font:600 12.5px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",sans-serif;letter-spacing:.02em;color:#fff;pointer-events:none;opacity:0;transform:translateY(6px) scale(.92);transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
+.amxMiniPill.go{opacity:1;transform:translateY(0) scale(1)}
 @media (prefers-reduced-motion:reduce){#npQ.amxMixing span,#npArt.amxIn,.npMeta.amxMetaIn{animation:none}.amxOldArt,.amxBgOld{transition:none;opacity:0}}

@@ -5726,12 +5726,13 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     tick();
   }
 
-// ===== AutoMix transition animation (Apple Music style) — do gaane mix hote time progress bar ke
-// neeche quality pill ki jagah shimmering "Mixing", purani artwork nayi me morph (crossfade + blur +
-// halka scale), background aur title/artist bhi smooth switch. Audio blend pehle jaisa hi hai. =====
+// ===== AutoMix transition animation (Apple Music style) — har song change par (AutoMix blend ho,
+// gaana khud khatam ho, ya next/prev dabao) progress bar ke neeche quality pill ki jagah shimmering
+// "Mixing", purani artwork/background nayi me morph, title/artist smooth switch. Now Playing band ho
+// to mini player par bhi "Mixing" pill + artwork morph dikhta hai — har screen par. =====
 (function () {
   try {
-    let on = false, lastArt = "", lastMini = "", lastBg = "";
+    let on = false, inited = false, until = 0, lastArt = "", lastMini = "", lastBg = "", miniPill = null;
     const $id = id => document.getElementById(id);
     const letters = () => "Mixing".split("").map((c, i) => `<span style="--i:${i}">${c}</span>`).join("");
     function setMixing() { const b = $id("npQ"); if (b && !b.classList.contains("amxMixing")) { b.innerHTML = letters(); b.classList.add("amxMixing"); } }
@@ -5747,8 +5748,21 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
       requestAnimationFrame(() => o.classList.add("go"));
       setTimeout(() => o.remove(), 1900);
     }
+    function showMiniPill() { // Now Playing band ho to mini player ke upar "Mixing" pill
+      const mini = $id("mini"), np = $id("np");
+      if (!mini || mini.classList.contains("hidden") || (np && np.classList.contains("open"))) return;
+      if (!miniPill || !miniPill.isConnected) {
+        miniPill = document.createElement("div");
+        miniPill.className = "amxMiniPill"; miniPill.setAttribute("aria-hidden", "true");
+        miniPill.innerHTML = letters(); document.body.appendChild(miniPill);
+      }
+      const r = mini.getBoundingClientRect();
+      miniPill.style.left = Math.max(10, r.right - 92) + "px";
+      miniPill.style.top = Math.max(8, r.top - 34) + "px";
+      requestAnimationFrame(() => miniPill && miniPill.classList.add("go"));
+    }
     function start() {
-      document.body.classList.add("amxOn"); setMixing();
+      document.body.classList.add("amxOn"); setMixing(); showMiniPill();
       const np = $id("np"), art = $id("npArt");
       if (np && np.classList.contains("open")) {
         if (lastBg) { const bg = document.createElement("div"); bg.className = "amxBgOld"; bg.style.backgroundImage = lastBg; np.insertBefore(bg, np.firstChild); requestAnimationFrame(() => bg.classList.add("go")); setTimeout(() => bg.remove(), 2100); }
@@ -5758,19 +5772,27 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
         if (meta) { meta.classList.remove("amxMetaIn"); void meta.offsetWidth; meta.classList.add("amxMetaIn"); }
       } else overlayArt($id("miniArt"), lastMini, 10);
     }
-    function end() { document.body.classList.remove("amxOn"); clearMixing(); }
+    function end() {
+      document.body.classList.remove("amxOn"); clearMixing();
+      if (miniPill) { miniPill.classList.remove("go"); const p = miniPill; setTimeout(() => p.remove(), 400); miniPill = null; }
+    }
     setInterval(() => {
-      const now = !!(typeof mixFade !== "undefined" && mixFade);
-      if (now && !on) { on = true; start(); }
-      else if (!now && on) { on = false; end(); }
-      else if (now) setMixing(); // beech me syncQ() pill overwrite kar de to "Mixing" wapas
-      if (!now) { // agli transition ke liye purani artwork/background yaad rakho
-        const a = $id("npArt"), m = $id("miniArt"), bg = $id("npBg");
-        if (a && a.getAttribute("src")) lastArt = a.getAttribute("src");
-        if (m && m.getAttribute("src")) lastMini = m.getAttribute("src");
-        if (bg && bg.style.backgroundImage) lastBg = bg.style.backgroundImage;
+      const a = $id("npArt"), m = $id("miniArt"), bg = $id("npBg");
+      const curArt = a && a.getAttribute("src"), curMini = m && m.getAttribute("src");
+      const curBg = bg && bg.style.backgroundImage;
+      if (!inited) { inited = true; lastArt = curArt || ""; lastMini = curMini || ""; lastBg = curBg || ""; return; }
+      const mixing = !!(typeof mixFade !== "undefined" && mixFade);
+      const changed = !!(curArt && lastArt && curArt !== lastArt);
+      if ((changed || mixing) && !on) { on = true; until = Date.now() + 2800; start(); }
+      else if (changed && on) { until = Date.now() + 2800; start(); } // beech me ek aur change
+      if (on) {
+        setMixing(); // beech me syncQ() pill overwrite kar de to "Mixing" wapas
+        if (!mixing && Date.now() > until) { on = false; end(); }
       }
-    }, 150);
+      if (curArt) lastArt = curArt;
+      if (curMini) lastMini = curMini;
+      if (curBg) lastBg = curBg;
+    }, 120);
   } catch (e) {}
 })();
 })();
