@@ -49,6 +49,8 @@ jobs:
         working-directory: android/android
         run: |
           chmod +x gradlew
+          # Bina release keystore ke kabhi build mat karo (warna har APK ki alag key = "existing package" error)
+          [ -n "$DHUN_KEYSTORE_BASE64" ] && [ -n "$DHUN_KEYSTORE_PASSWORD" ] || { echo "Release keystore secrets missing"; exit 1; }
           # android/VERSION holds the versionCode (bump it for each new release; phones update only to a higher code).
           # android/VERSION_NAME (optional) is the name people see; without it the name is 1.0.<code>.
           VERSION_CODE=$(cat ../VERSION 2>/dev/null | tr -dc 0-9)
@@ -79,13 +81,22 @@ jobs:
           name: Dhun ${{ env.VERSION }}
           make_latest: true
           files: dist/*.apk
-          body: |
-            Dhun Android app. Phone pe ye APK download karo aur install karo.
-            (Pehli baar: "Install unknown apps" allow karna hoga. Details README me.)
+          body: ""
+
+      # Sirf latest release rakho: purane releases + unke tags delete.
+      - name: Delete old releases
+        working-directory: ${{ github.workspace }}
+        run: |
+          gh release list --limit 100 --json tagName -q '.[].tagName' | while read -r t; do
+            [ "$t" = "v${VERSION}" ] || gh release delete "$t" --yes --cleanup-tag || true
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Site ke /dhun.apk (site/files/dhun-app.apk) ko freshly signed APK se sync karo,
       # warna update flow purana/stale APK de deta hai (different signature = install fail).
       - name: Sync signed APK into site/files + app-version.json
+        working-directory: ${{ github.workspace }}
         run: |
           VCODE=$(cat android/VERSION | tr -dc 0-9)
           VNAME=$(cat android/VERSION_NAME | tr -dc 0-9.)
@@ -103,6 +114,7 @@ jobs:
           git config user.name "kkmbot[bot]" && git config user.email "bot@dhun.local"
           git add site/files/dhun-app.apk site/app-version.json
           git diff --cached --quiet || git commit -q -m "[skip ci] v$VNAME signed APK site/files + app-version sync"
+          git pull -q --rebase origin "${GITHUB_REF_NAME}" || true
           git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:"$GITHUB_REF"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

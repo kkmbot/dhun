@@ -5453,7 +5453,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 51, name: "2.1.2" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 53, name: "2.1.4" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5565,7 +5565,7 @@ function mfyList() { return [
 ]; }
 function mfyHTML() {
   const nm = fyName(); const who = nm === "Guest" ? "You" : nm;
-  return `<h2 class="mfyH">Made for ${esc(who)}</h2><div class="car mfyCar">${mfyList().map(m => `<button class="tile mfy" data-mfy="${m.k}" aria-label="${esc(m.t)} Mix"><div class="mfyArt" style="background:${m.g}"><img class="mfyLogo" src="/dhun-mark.webp" alt="" width="22" height="22"><span class="mfyT">${esc(m.t)}<br>Mix</span><i class="mfyPlay"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></i></div><div class="t1">${esc(m.t)} Mix</div><div class="t2">${esc(m.sub)}</div></button>`).join("")}</div>`;
+  return `<h2 class="mfyH">Made for ${esc(who)}</h2><div class="car mfyCar">${mfyList().map(m => `<button class="tile mfy" data-mfy="${m.k}" aria-label="${esc(m.t)} Mix"><div class="mfyArt" style="background:${m.g}"><span class="mfyT">${esc(m.t)}<br>Mix</span><i class="mfyPlay"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></i></div><div class="t1">${esc(m.t)} Mix</div><div class="t2">${esc(m.sub)}</div></button>`).join("")}</div>`;
 }
 async function mfyBuild(k) {
   if (k === "fav") return fyBuild(false);

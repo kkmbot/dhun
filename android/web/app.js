@@ -111,7 +111,7 @@ function installCard() {
   return `<div class="install"><button data-act="hideInstall">×</button><b>Make it an app:</b> ${ios ? "tap the Share button <b>⎋</b> in Safari, then <b>Add to Home Screen</b>." : "open your browser menu and choose <b>Add to Home Screen</b> / <b>Install app</b>."} It opens full-screen, no ads, keeps playing when you lock your phone.</div>`;
 }
 function renderHome() {
-  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div>${fyTileHTML()}<h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${fyHomeHTML()}`;
+  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div><h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${mfyHTML()}${fyHomeHTML()}`;
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
   if (recent.length) { bindList("recent", recent.slice(0, 20)); h += `<h2>Recently Played</h2><div class="car">${recent.slice(0, 20).map((t, i) => tileHTML(t, i, "recent")).join("")}</div>`; }
   if (homeData) {
@@ -5453,7 +5453,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 51, name: "2.1.2" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 53, name: "2.1.4" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5556,6 +5556,38 @@ async function fyBuild(force) { // taste: recently played + liked + downloads ke
   store.set("fyMix", mix);
   return mix;
 }
+// ===== v2.1.2: "Made for You" — Apple Music jaise mix tiles (Favourites / New Music / Chill / Get Up!) =====
+function mfyList() { return [
+  { k: "fav", t: "Favourites", g: "linear-gradient(150deg,#ff5f6d 0%,#c2185b 45%,#4a148c 100%)", sub: "Aapke pasandida artists" },
+  { k: "new", t: "New Music", g: "linear-gradient(150deg,#00c6ff 0%,#3a47d5 55%,#1a0b4b 100%)", sub: "Abhi trending gaane" },
+  { k: "chill", t: "Chill", g: "linear-gradient(150deg,#43e97b 0%,#0f9b8e 50%,#0b3d4a 100%)", sub: "Lofi aur sukoon" },
+  { k: "getup", t: "Get Up!", g: "linear-gradient(150deg,#ffd200 0%,#f7971e 45%,#d4145a 100%)", sub: "Party aur energy" },
+]; }
+function mfyHTML() {
+  const nm = fyName(); const who = nm === "Guest" ? "You" : nm;
+  return `<h2 class="mfyH">Made for ${esc(who)}</h2><div class="car mfyCar">${mfyList().map(m => `<button class="tile mfy" data-mfy="${m.k}" aria-label="${esc(m.t)} Mix"><div class="mfyArt" style="background:${m.g}"><span class="mfyT">${esc(m.t)}<br>Mix</span><i class="mfyPlay"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></i></div><div class="t1">${esc(m.t)} Mix</div><div class="t2">${esc(m.sub)}</div></button>`).join("")}</div>`;
+}
+async function mfyBuild(k) {
+  if (k === "fav") return fyBuild(false);
+  const ck = "mfy_" + k, c = store.get(ck);
+  if (c && c.at && Date.now() - c.at < 3 * 3600e3 && (c.songs || []).length >= 10) return c;
+  const url = k === "new" ? "/api/chart?l=trending" : k === "chill" ? "/api/mood?m=lofi" : "/api/mood?m=party";
+  const d = await api(url); const songs = ((d && d.items) || []).filter(t => t && t.id).slice(0, 40);
+  if (!songs.length) return c || null;
+  const mix = { at: Date.now(), songs }; store.set(ck, mix); return mix;
+}
+let mfyBusy = false;
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-mfy]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (mfyBusy) return; mfyBusy = true;
+  const L = mfyList(); const m = L.find(x => x.k === b.dataset.mfy) || L[0];
+  b.classList.add("busy");
+  try { const mix = await mfyBuild(m.k); if (!mix || !(mix.songs || []).length) { toast("Abhi mix nahi ban paya — thodi der me try karo"); return; }
+    playList(shuffled(mix.songs), 0); toast("🎵 " + m.t + " Mix — " + mix.songs.length + " gaane");
+  } catch (err) { toast("Mix nahi ban paya — internet check karo"); }
+  finally { mfyBusy = false; b.classList.remove("busy"); }
+}, true);
 let fyBusy = false; // v2.1.2: declare nahi tha -> "Songs for" tile tap pe crash
 document.addEventListener("click", async e => { // For You tile -> mix banao (ya cached) -> shuffle chalao
   const b = e.target.closest("[data-act=fyPlay]"); if (!b) return;
@@ -5638,9 +5670,9 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     const fk = f.id || "x";
     if (stripEl.getAttribute("data-f") !== fk) {
       const ems = (f.ems && f.ems.length ? f.ems : [f.emoji || "\u2728"]).slice(0, 9);
-      let h = '<div class="djGar">';
+      let h = '<div class="djGar"><svg class="djStr" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0,4 Q50,28 100,4" fill="none"/></svg>';
       const n = ems.length;
-      for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const dy = Math.round((1 - Math.pow(2 * t - 1, 2)) * 10); h += '<span style="left:' + (t * 100).toFixed(1) + '%;transform:translateY(' + dy + 'px)">' + ems[i] + '</span>'; }
+      for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const y = 4 + 24 * 2 * t * (1 - t); h += '<span style="left:' + (t * 100).toFixed(1) + '%;top:' + (y + 1).toFixed(1) + 'px;animation-delay:' + (i % 3 * 0.6).toFixed(1) + 's,0s">' + ems[i] + '</span>'; }
       h += '</div>';
       stripEl.innerHTML = h;
       stripEl.setAttribute("data-f", fk);
