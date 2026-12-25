@@ -304,11 +304,14 @@ button,input,select,textarea{font-family:inherit}
 .impLogos{display:inline-flex;align-items:center;flex:none;font-style:normal}
 .impLogos svg{width:20px!important;height:20px!important;border-radius:50%}
 .impLogos svg.amI{border-radius:5px;margin-left:-5px;box-shadow:0 0 0 2px #000}
-.libLinks button.impRow .impLogos{width:24px;justify-content:center;margin-top:-12px}
+.libLinks button.impRow .impLogos{width:auto;min-width:24px;justify-content:center;margin-top:-12px}
 .libLinks button.impRow .impLogos svg{width:18px!important;height:18px!important}
 .libLinks button.impRow .impLogos svg.amI{margin-left:-4px}
 .impHead .impLogos svg{width:30px!important;height:30px!important}
 .impHead .impLogos svg.amI{margin-left:-8px;box-shadow:0 0 0 2px rgba(44,44,46,1)}
+.impLogos svg.ytI{margin-left:-5px;box-shadow:0 0 0 2px #000}
+.libLinks button.impRow .impLogos svg.ytI{margin-left:-4px}
+.impHead .impLogos svg.ytI{margin-left:-8px;box-shadow:0 0 0 2px rgba(44,44,46,1)}
 .impHead .sub{color:var(--sub);font-size:13px;margin-top:2px}
 .impPaste,.impRun{padding:14px 16px 16px}
 #impUrl{width:100%;box-sizing:border-box;font-size:16px;padding:12px 14px;border-radius:12px;border:.5px solid #48484a;background:#1c1c1e;color:#fff;outline:none}
@@ -1094,7 +1097,7 @@ h2.onbRowH>a{flex:0 0 auto}
 
 /* ===== v1.0.8 #4 Lyrics share (core2 + card Q + select style W) ===== */
 /* ===== Lyrics share — CORE v2 CSS: in-place selection on the lyrics view (no separate picker screen) ===== */
-#lsPill{position:absolute;right:6px;bottom:4px;z-index:3;display:none;align-items:center;gap:7px;height:36px;padding:0 14px 0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);color:#fff;font:700 14px "Comic Sans MS","Comic Neue","DhunComic",-apple-system,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#lsPill{position:absolute;right:6px;bottom:4px;z-index:3;display:none;align-items:center;gap:7px;height:36px;padding:0 14px 0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);color:#fff;font:700 14px -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 #lsPill svg{width:16px;height:16px;fill:currentColor}
 #np.lopen #lsPill.on{display:inline-flex}
 #lsPill:active{transform:scale(.95)}
@@ -1106,7 +1109,7 @@ h2.onbRowH>a{flex:0 0 auto}
 #np.lsIn .lyrBody p.lline[data-lsel]{opacity:1!important;transform:scale(1.03)!important}
 #np.lsIn .lyrBody p.lline[data-lsel] span{color:#fff!important;font-weight:900;text-shadow:0 0 18px rgba(255,255,255,.35),0 2px 10px rgba(0,0,0,.25)}
 #np.lsIn .lyrBody.plain p.lsPl{margin:0;padding:6px 0;font-size:22px;font-weight:800;line-height:1.35;color:#fff}
-#lsUi{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .22s ease;font-family:"Comic Sans MS","Comic Neue","DhunComic",-apple-system,Roboto,"Noto Sans Devanagari",sans-serif}
+#lsUi{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .22s ease;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter",Roboto,"Noto Sans Devanagari",sans-serif}
 #lsUi.show{opacity:1}
 #lsUi button{pointer-events:auto;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .lsiTop{position:absolute;left:4px;right:4px;top:2px;display:flex;align-items:center;justify-content:space-between}
@@ -1442,3 +1445,10 @@ html.lite #app::before,html.lite #np::after,html.lite .greet::after{display:none
 .mfyPlay{position:absolute;right:10px;top:10px;z-index:1;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.28);display:grid;place-items:center;color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .tile.mfy.busy .mfyArt{opacity:.7}
 @keyframes djIn{from{opacity:0}to{opacity:1}}
+/* v2.0.0: naye animations (purane wale untouched) — tap glow + scroll reveal */
+#dhunTapFx{position:fixed;inset:0;pointer-events:none;z-index:99999;overflow:hidden}
+#dhunTapFx i{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.35) 0%,rgba(255,255,255,.12) 45%,rgba(255,255,255,0) 70%);animation:dhunTap .5s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes dhunTap{0%{transform:scale(1);opacity:1}100%{transform:scale(7);opacity:0}}
+.dhunRv{animation:dhunRv .5s cubic-bezier(.2,.7,.3,1) both}
+@keyframes dhunRv{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@media (prefers-reduced-motion:reduce){#dhunTapFx{display:none}.dhunRv{animation:none}}

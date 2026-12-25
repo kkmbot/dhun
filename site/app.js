@@ -32,6 +32,7 @@ const ICON = {
 
 const SPICON = '<svg class="spI" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1ed760"/><path d="M17.3 16.6a.75.75 0 01-1 .25c-2.8-1.7-6.3-2.1-10.4-1.2a.75.75 0 11-.33-1.46c4.5-1 8.4-.6 11.5 1.3.35.21.46.67.24 1.1zm1.4-3.2a.94.94 0 01-1.3.31c-3.2-2-8.1-2.5-11.9-1.4a.94.94 0 11-.54-1.8c4.3-1.3 9.7-.7 13.4 1.6.44.27.58.85.31 1.3zm.13-3.3C15 7.8 8.6 7.6 5 8.7a1.13 1.13 0 11-.66-2.16C8.5 5.3 15.6 5.5 20 8.2a1.13 1.13 0 11-1.16 1.94z" fill="#000"/></svg>';
 const AMICON = '<svg class="amI" viewBox="0 0 24 24"><defs><linearGradient id="amG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fa5c74"/><stop offset="1" stop-color="#fa233b"/></linearGradient></defs><rect width="24" height="24" rx="6" fill="url(#amG)"/><path d="M16.6 5.2l-6.7 1.4c-.3.07-.5.33-.5.64v7.5a2.3 2.3 0 00-1.2-.2c-1.2.1-2.1.9-2.1 1.9 0 1.1 1.1 1.8 2.3 1.6 1.1-.15 1.9-1 1.9-2V10l5.4-1.15v4.6a2.3 2.3 0 00-1.2-.2c-1.2.1-2.1.9-2.1 1.9 0 1.1 1.1 1.8 2.3 1.6 1.1-.15 1.9-1 1.9-2V5.8c0-.4-.37-.68-.76-.6z" fill="#fff"/></svg>';
+const YTICON = '<svg class="ytI" viewBox="0 0 24 24"><rect width="24" height="24" rx="12" fill="#ff0033"/><path d="M9.75 7.9v8.2L16.6 12z" fill="#fff"/></svg>';
 // ---------- storage ----------
 const store = {
   get(k, d) { try { const v = localStorage.getItem("m_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -111,7 +112,7 @@ function installCard() {
   return `<div class="install"><button data-act="hideInstall">×</button><b>Make it an app:</b> ${ios ? "tap the Share button <b>⎋</b> in Safari, then <b>Add to Home Screen</b>." : "open your browser menu and choose <b>Add to Home Screen</b> / <b>Install app</b>."} It opens full-screen, no ads, keeps playing when you lock your phone.</div>`;
 }
 function renderHome() {
-  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div><h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${mfyHTML()}${fyHomeHTML()}`;
+  let h = `<div class="brandBar"><img src="/logo-h2.webp?v=61" alt="Dhun" width="90" height="36"></div><h1 class="hrow">Listen Now<button class="icon gear" data-act="settings" aria-label="Settings">${ICON.gear}</button></h1>${installCard()}${dealsHomeHTML()}${recapCardHTML()}${mfyHTML()}${fyHomeHTML()}`;
   if (!navigator.onLine) h += `<div class="install offline"><b>You're offline.</b> Dhun needs internet to play. Your downloaded songs are safe in Telegram.</div>`;
   if (recent.length) { bindList("recent", recent.slice(0, 20)); h += `<h2>Recently Played</h2><div class="car">${recent.slice(0, 20).map((t, i) => tileHTML(t, i, "recent")).join("")}</div>`; }
   if (homeData) {
@@ -181,7 +182,7 @@ function renderLibrary() {
     <button data-open="downloads" class="tgLink">${TGICON}<span>Telegram Downloads <small class="sub">${tgMe.linked ? `${nd} song${nd === 1 ? "" : "s"}${tgMe.username ? " · @" + esc(tgMe.username) : ""}` : "Not connected"}${dlJobs.size ? ` · ${dlJobs.size} sending` : ""}</small></span></button>
     <button data-open="recent">${ICON.clock}<span>Recently Played</span></button>
     <button data-act="newPlaylist">${ICON.plus}<span>New Playlist…</span></button>
-    <button data-act="importPl" class="impRow"><i class="impLogos">${SPICON}${AMICON}</i><span>Import Playlist <small class="sub">Spotify · Apple Music · YouTube</small></span></button>
+    <button data-act="importPl" class="impRow"><i class="impLogos">${SPICON}${AMICON}${YTICON}</i><span>Import Playlist <small class="sub">Spotify · Apple Music · YouTube</small></span></button>
     <button data-act="recap" class="rcLib"><i class="rcLibI">📊</i><span>Your Recap <small class="sub">Week · Month · Year</small></span></button></div>`;
   if (playlists.length) {
     h += `<h2>Playlists</h2><div class="grid">${playlists.map(pl => `<button class="tile" data-open="${esc(pl.id)}">${plArtHTML(pl)}<div class="t1">${esc(pl.name)}</div><div class="t2">${pl.tracks.length} song${pl.tracks.length === 1 ? "" : "s"}</div></button>`).join("")}</div>`;
@@ -390,6 +391,7 @@ async function tgRefresh(silent) {
     const me = await api("/api/tg/me?c=" + encodeURIComponent(tgCode)); tgBot = me.bot || tgBot;
     if (!me.known) { tgCode = ""; store.set("tgCode", ""); }
     const was = tgMe.linked; tgMe = { linked: me.linked, username: me.username, name: me.name, first: me.first || "", uid: me.uid || "" }; store.set("tgMe", tgMe);
+    if (me.linked && !store.get("myNameEdited") && !String(store.get("myName", "") || "").trim()) { const nm = String(me.first || me.name || "").trim().slice(0, 24); if (nm) { store.set("myName", nm); if (curTab === "home") rerender(); } } // Telegram connected user ka naam apne aap
     if (was !== me.linked && homeData && (homeData.personal !== me.linked)) { homeData = null; store.set("homeCache", null); } // home feed switches between generic and personalized
     if (me.linked) { const l = await api("/api/tg/mine?c=" + encodeURIComponent(tgCode)); dlIdx = {}; (l.items || []).forEach(x => dlIdx[x.id] = tgItem(x)); saveDl(); syncPull(); }
     if (!silent || was !== me.linked) dlUi();
@@ -1070,14 +1072,14 @@ function impSheetHTML() {
       <div class="impHint">Spotify / Apple Music / YouTube me playlist kholo → Share → <b>Copy link</b> → yahan paste karo. Playlist public honi chahiye.</div></div>`;
   } else {
     const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
-    const head = `<div class="impPl">${j.cover ? `<img src="${esc(j.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="impPh">${j.source === "apple" ? AMICON : SPICON}</div>`}<div><b>${esc(j.name || "Playlist")}</b><small>${j.source === "apple" ? "Apple Music" : j.source === "spotify" ? "Spotify" : j.source === "youtube" ? "YouTube" : ""}${j.total ? ` · ${j.total} songs` : ""}</small></div></div>`;
+    const head = `<div class="impPl">${j.cover ? `<img src="${esc(j.cover)}" alt="" referrerpolicy="no-referrer">` : `<div class="impPh">${j.source === "apple" ? AMICON : j.source === "youtube" ? YTICON : SPICON}</div>`}<div><b>${esc(j.name || "Playlist")}</b><small>${j.source === "apple" ? "Apple Music" : j.source === "spotify" ? "Spotify" : j.source === "youtube" ? "YouTube" : ""}${j.total ? ` · ${j.total} songs` : ""}</small></div></div>`;
     if (j.phase === "load") body = `<div class="impRun"><div class="impBig">Playlist khol rahe hain…</div><div class="impBar"><i class="indet"></i></div></div>`;
     else if (j.phase === "match") body = `${head}<div class="impRun"><div class="impBig" id="impBig">${j.found}/${j.total} mile</div><div class="impBar"><i id="impFill" style="width:${pct}%"></i></div><div class="impSub" id="impSub">JioSaavn pe dhoondh rahe hain · ${j.done}/${j.total} check hue</div><div class="impSub">Sheet band kar do to bhi chalta rahega</div></div>`;
     else body = `${head}<div class="impRun"><div class="impBig">✅ ${j.found}/${j.total} mile</div><div class="impSub">“${esc(j.name)}” playlist ban gayi${j.capped ? ` (pehle ${j.total} gaane)` : ""}</div>
       <div class="impBtns"><button data-s="impOpen" class="impPri">Open Playlist</button><button data-s="impAgain" class="impSec">Aur import karo</button></div>
       ${j.missing.length ? `<details class="impMiss"><summary>Not found (${j.missing.length})</summary><ol>${j.missing.map(t => `<li>${esc(t.title)}<small>${esc(t.artists)}</small></li>`).join("")}</ol></details>` : ""}</div>`;
   }
-  return `<div class="sgroup impSheet" id="impBox"><div class="shead impHead"><div class="impLogos">${SPICON}${AMICON}</div><div><div class="t1">Import Playlist</div><div class="sub">Spotify, Apple Music ya YouTube se</div></div></div>${body}</div>`;
+  return `<div class="sgroup impSheet" id="impBox"><div class="shead impHead"><div class="impLogos">${SPICON}${AMICON}${YTICON}</div><div><div class="t1">Import Playlist</div><div class="sub">Spotify, Apple Music ya YouTube se</div></div></div>${body}</div>`;
 }
 function impShow() {
   showSheet(impSheetHTML(), {
@@ -1103,7 +1105,7 @@ async function impStart(raw) {
   raw = String(raw || "").trim();
   if (impJob && (impJob.phase === "load" || impJob.phase === "match")) return;
   if (!raw) { toast("Pehle playlist ka link paste karo"); return; }
-  if (!/spotify|apple\.com|spoti\.fi|youtube\.com|youtu\.be|music\.youtube/i.test(raw)) { impJob = { phase: "error", url: raw, msg: "Ye Spotify / Apple Music link nahi lag raha. Playlist → Share → Copy link karke paste karo." }; return impRefresh(); }
+  if (!/spotify|apple\.com|spoti\.fi|youtube\.com|youtu\.be|music\.youtube/i.test(raw)) { impJob = { phase: "error", url: raw, msg: "Ye Spotify / Apple Music / YouTube link nahi lag raha. Playlist → Share → Copy link karke paste karo." }; return impRefresh(); }
   impJob = { phase: "load", url: raw, done: 0, found: 0, missing: [] }; impRefresh();
   let pl;
   try { pl = await impPost("/api/import", { url: raw }); } catch (e) { impJob = { phase: "error", url: raw, msg: navigator.onLine === false ? "Internet nahi hai, check karke dobara try karo." : "Abhi playlist load nahi ho payi, thodi der me try karo." }; return impRefresh(); }
@@ -1210,7 +1212,7 @@ function fyLoad(force) {
   }).catch(() => {}).finally(() => { fyLoading = false; });
 }
 function fyHomeHTML() {
-  let h = recapCardHTML();
+  let h = "";
   if (!fy || !(fy.songs || []).length) { setTimeout(() => fyLoad(), 0); return h + `<h2>For You</h2><div class="car">${Array(4).fill('<div class="tile"><img class="skel"></div>').join("")}</div>`; }
   setTimeout(() => fyLoad(), 0);
   bindList("foryou", fy.songs);
@@ -1265,7 +1267,7 @@ function renderRecap() {
 }
 async function recapShare() { // v2.0: glass card — same style as song share cards
   const r = recapCalc(recapPeriod), lbl = RECAP[recapPeriod][1];
-  try { await document.fonts.load('700 40px "DhunComic"'); } catch (e) {}
+  try { await document.fonts.load('700 40px "Inter"'); } catch (e) {}
   const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
   const top = r.topSongs[0] || null;
   let art = null, mark = null, col = [58, 26, 62];
@@ -2317,7 +2319,7 @@ Your Week in Dhun 🎧|Dhun में आपका हफ़्ता 🎧|Your 
 Import|इम्पोर्ट|Import
 Paste|पेस्ट|Paste
 Aur import karo|और इम्पोर्ट करें|Import more
-Spotify ya Apple Music se|Spotify या Apple Music से|From Spotify or Apple Music
+Spotify ya Apple Music se|Spotify, Apple Music या YouTube से|From Spotify, Apple Music or YouTube
 Pehle playlist ka link paste karo|पहले प्लेलिस्ट का लिंक पेस्ट करें|Paste the playlist link first
 Paste nahi hua, link khud paste karo|पेस्ट नहीं हुआ, लिंक ख़ुद पेस्ट करें|Couldn't paste, paste the link yourself
 Playlist khol rahe hain…|प्लेलिस्ट खोल रहे हैं…|Opening playlist…
@@ -3943,11 +3945,11 @@ crdHook(([k, n, kind, g]) => { const [a, b] = g.split(",");
 // No CSS needed. Bump the SW cache version when publishing.
 
 // ---- shared helpers (sc2*) ----
-const SC2F = '"DhunComic", "Comic Neue", "Comic Sans MS", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif';
+const SC2F = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Noto Sans Devanagari", "Kohinoor Devanagari", system-ui, sans-serif';
 const sc2Font = (w, px, it) => `${it ? "italic " : ""}${w} ${px}px ${SC2F}`;
 async function sc2Assets(t) {
   const big = String(t.thumb || "").replace(/(150x150|50x50)/, "500x500") || ytThumb(t.id);
-  try { await Promise.all([document.fonts.load('700 64px "DhunComic"'), document.fonts.load('400 40px "DhunComic"'), document.fonts.load('700 40px "DhunComic"', "सय")]); } catch (e) {}
+  try { await Promise.all([document.fonts.load('700 64px "Inter"'), document.fonts.load('400 40px "Inter"'), document.fonts.load('700 40px "Inter"', "सय")]); } catch (e) {}
   const [art, mark] = await Promise.all([scLoadImg(big), scLoadImg(V23_NATIVE ? "/dhun-mark.png?v=61" : "/dhun-mark.webp?v=61")]);
   return { art, mark };
 }
@@ -5181,7 +5183,7 @@ function lcCard(ctx, W, H, art, mark, t, lines, o) {
 }
 async function lcStart(t, lines) {
   const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const ctx = cv.getContext("2d");
-  await lcFonts([...lines, t.title || ""], ['700 80px "DhunComic"', '400 40px "DhunComic"']);
+  await lcFonts([...lines, t.title || ""], ['700 80px "Inter"', '400 40px "Inter"']);
   const { art, mark } = await sc2Assets(t); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
   return { W, H, cv, ctx, art, mark };
 }
@@ -5453,7 +5455,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 53, name: "2.1.4" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 54, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5479,7 +5481,7 @@ const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 2
     if (!window.DHUN_NATIVE) { const uc = view.querySelector('[data-act="checkUpd"]'); if (uc) { const card = uc.closest("div.setCard"); const h2 = card && card.previousElementSibling; if (h2 && h2.tagName === "H2") h2.remove(); if (card) card.remove(); } } // v2.1: website pe Check for Update nahi
 vt.textContent = "Dhun v" + DHUN_VER.name + " \u00b7 " + (window.DHUN_NATIVE ? "app" : "web");
     const inp = view.querySelector("#myNameIn");
-    if (inp) inp.addEventListener("change", () => { store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
+    if (inp) inp.addEventListener("change", () => { store.set("myNameEdited", true); store.set("myName", inp.value.trim().slice(0, 24)); toast(T.sv); rerender(); });
   };
 })();
 async function nativeCode() { // installed versionCode (native truth — stale JS cache ko ignore karta hai)
@@ -5722,4 +5724,25 @@ try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && d
     tick();
   }
 
+})();
+
+// ===== v2.0.0: naye animations — tap glow (button/tile pe) + scroll reveal (sections). Purane animations alag hain, unhe nahi chhoota =====
+(function () {
+  try {
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let fx = null;
+    document.addEventListener("pointerdown", e => {
+      const t = e.target && e.target.closest ? e.target.closest("button,.tile,.row,a,.setRow") : null; if (!t) return;
+      if (!fx || !fx.isConnected) { fx = document.createElement("div"); fx.id = "dhunTapFx"; document.body.appendChild(fx); }
+      const i = document.createElement("i"); i.style.left = e.clientX + "px"; i.style.top = e.clientY + "px"; fx.appendChild(i);
+      setTimeout(() => i.remove(), 600);
+    }, { passive: true, capture: true });
+    if (!("IntersectionObserver" in window)) return;
+    const io = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { en.target.classList.add("dhunRv"); io.unobserve(en.target); } }), { rootMargin: "0px 0px -6% 0px" });
+    const SEL = "#view > h2, #view > .car, #view > .recapCard, #view > .mfyCar";
+    const scan = () => { const vh = innerHeight; document.querySelectorAll(SEL).forEach(el => { if (el.dataset.rv) return; el.dataset.rv = 1; if (el.getBoundingClientRect().top > vh * 0.9) io.observe(el); }); };
+    const v = document.getElementById("view");
+    if (v) new MutationObserver(() => requestAnimationFrame(scan)).observe(v, { childList: true });
+    scan();
+  } catch (e) {}
 })();
