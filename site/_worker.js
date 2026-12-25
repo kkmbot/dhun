@@ -660,7 +660,7 @@ async function tgStream(env, req, code, id) {
 const IST = 5.5 * 3600e3;
 const dayStart = () => Math.floor((Date.now() + IST) / 86400e3) * 86400e3 - IST;
 const istDate = ms => new Date(ms + IST).toISOString().slice(0, 10).split("-").reverse().join("-");
-const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help)(?:@\w+)?(?:\s|$)/i;
+const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
 async function adminStats(d, env) {
   const t0 = dayStart(), w0 = Date.now() - 7 * 86400e3;
   const one = async (q, ...b) => ((await d.prepare(q).bind(...b).first()) || {}).n || 0;
@@ -1017,6 +1017,7 @@ async function tgHook(env, req, ctx) {
   if (ADMIN_CMDS.test(text)) {
     const isAdmin = from.id === TG_ADMIN && m.chat.id === TG_ADMIN;
     if (isAdmin) { await adminCmd(env, ctx, d, m, text, say); return done(); }
+    if (/^\/(app|apk)\b/i.test(text)) { await say(`📲 Dhun Android app yahan se download karo: ${SITE}dhun.apk`); return done(); } // aam users ko APK ka link
     if (!/^\/help/i.test(text)) { await say("Sorry 🙏 ye command sirf bot admin ke liye hai."); return done(); }
   }
   if (from.id === TG_ADMIN && m.chat.id === TG_ADMIN && !/^\//.test(text)) {
