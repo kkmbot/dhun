@@ -764,7 +764,7 @@ const mixVolOK = (() => { try { const x = document.createElement("audio"); x.vol
 let mixFade = null, mixPre = null, mixBusy = false; const mixPrepped = new Set();
 const mixInfo = new Map();
 const mixOn = () => cfg.automix !== false && mixVolOK;
-const mixHid = () => document.hidden && !window.DHUN_NATIVE; // v2.0.0: app me screen lock / background me bhi AutoMix (Apple Music jaise); browser tab me pehle jaisa
+const mixHid = () => document.hidden && (!window.DHUN_NATIVE || cfg.saver); // Data saver: background me normal switch (zyada reliable on mobile data) // v2.0.0: app me screen lock / background me bhi AutoMix (Apple Music jaise); browser tab me pehle jaisa
 function mixSrcOf(t) {
   if (!t) return "";
   if (typeof isOff === "function" && isOff(t.id)) return offSrc(t.id);
@@ -4315,6 +4315,20 @@ mixAbort = function () {
 };
 window.__mix3fn = { analyse: t => { const x = mixAnalyse(t); return x ? x.v : null; }, tempo: mx3Tempo, gains: mx3Gains, plan: (i, d) => mixPlan(i, d), cache: () => mx3Cache, ramps: () => [...mx3Ramps].map(r => ({ kind: r.kind, to: r.to, ms: r.ms, main: r.el === audio })), get state() { return mx3; } };
 
+// ===== v2.0.0: background watchdog (app) — gaana badalne ke baad agar naya gaana background me start na ho (slow / mobile data), khud dobara chalao =====
+let bgSwitchAt = 0, bgStuck = 0;
+const nextBgW = next; next = function () { bgSwitchAt = Date.now(); bgStuck = 0; return nextBgW.apply(this, arguments); };
+const mixCommitBgW = mixCommit; mixCommit = function () { bgSwitchAt = Date.now(); bgStuck = 0; return mixCommitBgW.apply(this, arguments); };
+setInterval(() => {
+  try {
+    if (!window.DHUN_NATIVE || !document.hidden || userPaused || mode !== "audio" || !queue[qi] || Date.now() - bgSwitchAt > 45000) { bgStuck = 0; return; }
+    const a = audio; if (!a || a.ended) return;
+    if (!a.paused && a.readyState >= 3) { bgStuck = 0; return; }
+    bgStuck++;
+    if (bgStuck === 2 && a.paused) a.play().catch(() => {});
+    if (bgStuck === 6 || bgStuck === 14) loadCurrent(true, a.currentTime || 0); // 12 s / 28 s tak atka: dobara load
+  } catch (e) {}
+}, 2000);
 // ===== v2.0.0: Apple Music jaisa bass-swap — naya gaana pehle bina bass ke (filtered) aata hai, beech me bass dono songs ke beech swap hota hai =====
 function mxRoute(el) {
   try {
@@ -5494,7 +5508,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 63, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 64, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
