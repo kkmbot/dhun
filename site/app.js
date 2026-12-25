@@ -5516,7 +5516,7 @@ function qlToggle() { QL.on = !QL.on; store.set("jamAuto", QL.on); qlReset(); ap
 window.__ql = { get QL() { return QL; }, tick: qlTick, ladder: QL_LADDER, room: () => jamAutoQ() };
 /* ===== end v1.0.10 Auto quality ===== */
 /* ===== v46 (Dhun 2.0): greeting me naam/Guest + Settings "Aapka naam" & "Check for Update" ===== */
-const DHUN_VER = { code: 72, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
+const DHUN_VER = { code: 73, name: "2.0.0" }; // app me native installed version isko override karta hai (stale hone pe bhi popup galat nahi aayega)
 const dhunMyName = () => String(store.get("myName", "") || "").trim().slice(0, 24);
 (() => { // greeting: custom naam (Settings) > Telegram first name > Guest
   const rawGreet = greetData;
@@ -5728,6 +5728,36 @@ document.addEventListener("click", e => { // Check for Update -> /api/app-versio
 }, true);
 try { if (typeof curTab !== "undefined" && curTab === "home" && !festMeta() && document.querySelector("[data-greet]")) greetPaint(); } catch (e) {} // init pehle paint kar chuka ho to bhi naam turant dikhe
 
+// ===== v2.0.0: Smart Shuffle (Spotify jaisa) — Shuffle button: Off → Shuffle → ✨ Smart Shuffle → Off. Smart me har 3 gaano ke baad ek milta-julta naya gaana =====
+let smartShuf = !!store.get("smartShuf", false), smartBusy = false;
+function smartSync() { const b = $("#npShuffle"); if (b) { b.classList.toggle("smart", smartShuf && shuffle); b.setAttribute("aria-label", smartShuf && shuffle ? "Smart Shuffle" : "Shuffle"); } }
+async function smartFill() {
+  if (smartBusy || !smartShuf || !shuffle) return; smartBusy = true;
+  try {
+    const have = new Set(queue.map(t => songKey(t))), ids = new Set(queue.map(t => t && t.id));
+    const seeds = [queue[qi], ...queue.slice(qi + 1).filter(t => t && !t.smart)].filter(t => t && t.id && (!t.src || t.src === "saavn")).slice(0, 3);
+    const lists = await Promise.all(seeds.map(t => api("/api/radio?src=saavn&long=1&v=" + encodeURIComponent(t.sid || t.id) + "&artist=" + encodeURIComponent(String(t.artist || "").split(",")[0]) + "&title=" + encodeURIComponent(t.title || "")).then(d => (d && d.items) || []).catch(() => [])));
+    const recs = []; for (let i = 0; i < 20 && recs.length < 12; i++) for (const L of lists) { const t = L[i]; if (t && t.id && !ids.has(t.id) && !have.has(songKey(t))) { ids.add(t.id); have.add(songKey(t)); recs.push({ ...t, smart: true }); } }
+    if (!recs.length || !smartShuf || !shuffle) return;
+    const head = queue.slice(0, qi + 1), rest = queue.slice(qi + 1).filter(t => !t.smart), out = [];
+    let r = 0; rest.forEach((t, k) => { out.push(t); if ((k + 1) % 3 === 0 && r < recs.length) out.push(recs[r++]); });
+    while (r < recs.length && out.length < 3) out.push(recs[r++]); // chhoti queue me bhi kuch naye
+    if (!rest.length) recs.slice(r, r + 6).forEach(t => out.push(t));
+    queue = head.concat(out); saveQ(); try { renderQueue(); } catch (e) {}
+  } finally { smartBusy = false; }
+}
+function smartClear() { const head = queue.slice(0, qi + 1), rest = queue.slice(qi + 1).filter(t => !t.smart); queue = head.concat(rest); saveQ(); try { renderQueue(); } catch (e) {} }
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("#npShuffle"); if (!b) return;
+  try { if (typeof jamOn === "function" && jamOn()) return; } catch (x) {}
+  if (!shuffle) { smartShuf = false; store.set("smartShuf", false); setTimeout(smartSync, 0); return; } // Off → Shuffle: purana handler
+  e.stopImmediatePropagation(); e.preventDefault();
+  if (!smartShuf) { smartShuf = true; store.set("smartShuf", true); smartSync(); toast("✨ Smart Shuffle — beech me aapke taste ke naye gaane"); smartFill(); }
+  else { smartShuf = false; store.set("smartShuf", false); shuffle = false; smartClear(); syncModes(); smartSync(); toast("Shuffle off"); }
+}, true);
+{ const rawPL = playList; playList = function () { const r = rawPL.apply(this, arguments); if (smartShuf && shuffle) setTimeout(smartFill, 400); return r; }; }
+setTimeout(smartSync, 500);
+setInterval(() => { try { if (smartShuf && shuffle && !smartBusy && queue.length && !queue.slice(qi + 1).some(t => t && t.smart)) smartFill(); } catch (e) {} }, 20000); // queue khatam hone lage to aur naye
 try { Object.defineProperty(window, "__dhunMixing", { get: () => !!(mixFade || mixBusy) }); window.__dhunSyncQ = () => { try { syncQ(); } catch (e) {} }; window.__dhunHome = () => { try { if (curTab === "home" && !subView) renderHome(); } catch (e) {} }; } catch (e) {} // v2.0.0: neeche wale (bahar ke) animation blocks ke liye bridge
 })();
 

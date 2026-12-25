@@ -1478,3 +1478,7 @@ body.amxOn #npArtWrap{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 60px -10
 /* v2.0.0 sweep: Library list ke naam ek line me (icon ki width alag thi to text aage-peeche) */
 .libLinks button>:first-child:not(span):not(:only-child),.libLinks a.dealRow>:first-child:not(span):not(:only-child){flex:0 0 48px;width:48px;display:flex;justify-content:center;align-items:center}
 .libLinks button.impRow .impLogos{flex:0 0 48px;width:48px;min-width:48px}
+/* v2.0.0: Smart Shuffle — shuffle icon pe chhota ✦ sparkle (naya, purane animations nahi chhede) */
+#npShuffle{position:relative}
+#npShuffle.smart::after{content:"✦";position:absolute;top:2px;right:2px;font-size:11px;line-height:1;color:#fde047;text-shadow:0 0 6px rgba(253,224,71,.9);animation:smartTw 1.6s ease-in-out infinite}
+@keyframes smartTw{0%,100%{opacity:.55;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
