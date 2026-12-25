@@ -996,7 +996,7 @@ if (queue[qi]) { updateMeta(queue[qi]); syncPlay(); renderQueue(); }
 syncModes();
 window.addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
 (function(){const s=document.getElementById("splash");if(!s)return;setTimeout(function(){s.classList.add("done");setTimeout(function(){s.remove()},500)},1800);})(); // v58: uploaded splash design — 1.8s auto-hide + .45s fade (pehle 3.4s tha)
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// v2.1.1: SW removed — service worker hi sab device-side failures ka root tha (poison cache + wedge); site ab plain network-first hai
 // iOS: hide bottom bars while the keyboard is open (visualViewport)
 if (window.visualViewport) { const setKB = () => document.body.classList.toggle("kbOpen", visualViewport.height < innerHeight - 120); visualViewport.addEventListener("resize", setKB); setKB(); }
 window.__m = { P, queue: () => queue, get audio() { return audio; }, doSearch, playList, lists, get mode() { return mode; }, cfg, setSaver, setEq, setPreset, download, dl: () => dlIdx, dlJobs, removeDl,
