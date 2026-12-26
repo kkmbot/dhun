@@ -1503,3 +1503,8 @@ body.amxOn #npArtWrap{box-shadow:0 0 0 1px rgba(255,255,255,.08),0 18px 60px -10
 .krNote{position:relative;text-align:center;color:rgba(255,255,255,.5);font-size:12.5px;padding:0 20px calc(12px + env(safe-area-inset-bottom))}
 body.karaokeOn #mini,body.karaokeOn #tabs{display:none}
 @media (prefers-reduced-motion:reduce){.krBody p{transition:none}}
+/* v88: player ki neeche wali pill — 7-8 icons har screen (320px+) pe andar fit, mic bahar nahi jata */
+#np .npBottom{gap:0;padding-left:4px;padding-right:4px;justify-content:space-around;min-width:0;max-width:100%;box-sizing:border-box}
+#np .npBottom>button{flex:1 1 0;min-width:0;width:auto;max-width:52px;padding-left:0;padding-right:0}
+#np .npBottom>button svg{flex:none}
+@media (max-width:340px){#np .npBottom>button svg{width:20px;height:20px}}

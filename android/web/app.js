@@ -1013,7 +1013,29 @@ if ("mediaSession" in navigator) {
 // restore last session (paused) so the mini player is there on reopen
 if (queue[qi]) { updateMeta(queue[qi]); syncPlay(); renderQueue(); }
 syncModes();
-window.addEventListener("keydown", e => { if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); toggle(); } });
+// v88: PC keyboard shortcuts — Space/K play-pause, ←/→ 5 sec aage-peeche (Shift = 15 sec), typing ke time kuch nahi hota
+//   N = agla gaana, P = pichla, M = mute, L = like, F = player kholo/band, / = search, Esc = player band
+window.addEventListener("keydown", e => {
+  const el = e.target, tg = (el && el.tagName) || "";
+  if (tg === "INPUT" || tg === "TEXTAREA" || tg === "SELECT" || (el && el.isContentEditable)) { if (e.key === "Escape" && el.blur) el.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key, t = queue[qi];
+  const tap = el && (tg === "BUTTON" || tg === "A") && (k === " " || k === "Enter"); if (tap) return; // focused button pe Space/Enter = uska apna click
+  const skip = d => { const dur = P.dur(), now = P.time() || 0; P.seek(Math.max(0, Math.min(dur ? dur - 1 : now + d, now + d))); };
+  let done = true;
+  if (e.code === "Space" || k === "k" || k === "K") { if (t) toggle(); }
+  else if (k === "ArrowRight") { if (t) skip(e.shiftKey ? 15 : 5); }
+  else if (k === "ArrowLeft") { if (t) skip(e.shiftKey ? -15 : -5); }
+  else if (k === "n" || k === "N") { if (t) next(false); }
+  else if (k === "p" || k === "P") { if (t) prev(); }
+  else if (k === "m" || k === "M") { audio.muted = !audio.muted; try { if (ytPlayer && ytReady) audio.muted ? ytPlayer.mute() : ytPlayer.unMute(); } catch (x) {} toast(audio.muted ? "🔇 Mute" : "🔊 Unmute"); }
+  else if (k === "l" || k === "L") { if (t) toggleLike(t); }
+  else if (k === "f" || k === "F") { if (np.classList.contains("open")) closeNP(); else if (t) openNP(); }
+  else if (k === "Escape") { if (np.classList.contains("open")) closeNP(); else done = false; }
+  else if (k === "/") { if (curTab !== "search") go("search"); setTimeout(() => { const q = $("#q"); if (q) q.focus(); }, 60); }
+  else done = false;
+  if (done) e.preventDefault();
+});
 (function(){const s=document.getElementById("splash");if(!s)return;setTimeout(function(){s.classList.add("done");setTimeout(function(){s.remove()},500)},1800);})(); // v58: uploaded splash design — 1.8s auto-hide + .45s fade (pehle 3.4s tha)
 // v2.1.1: SW removed — service worker hi sab device-side failures ka root tha (poison cache + wedge); site ab plain network-first hai
 // iOS: hide bottom bars while the keyboard is open (visualViewport)
@@ -5860,6 +5882,22 @@ let srchExtra = { q: "", pls: [], lyr: [] };
     return r;
   };
 }
+// v88: user ko gaane ka naam yaad nahi, bol likhe -> wahi gaana normal Songs result me sabse upar aa jaye (koi alag "Bol se mila gaana" section nahi).
+// Naam/artist wali search (jaise "Yo Yo Honey Singh") pe kuch merge nahi hota, normal results jaise the waise.
+const srchFold = x => String(x || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)|\[.*?\]/g, " ").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
+function srchLyrMerge() {
+  const s = searchState;
+  if (!s.q || s.typing || s.loading || s.error || s.kind !== "songs") return;
+  if (srchExtra.q !== s.q || !srchExtra.lyr.length || s._lyrFor === s.items) return;
+  const fq = srchFold(s.q), items = s.items || [];
+  const nameHit = items.slice(0, 6).some(t => { const ft = srchFold(t.title), fa = srchFold(t.artist); return (ft && (ft.includes(fq) || (ft.length > 3 && fq.includes(ft) && ft.split(" ").length >= fq.split(" ").length - 1))) || (fa && fa.includes(fq)); });
+  if (nameHit) { s._lyrFor = items; return; }
+  const key = t => srchFold(t.title) + "|" + srchFold(String(t.artist || "").split(/,|&/)[0]);
+  const hits = srchExtra.lyr.filter(t => !t.lyr || t.lyr.exact || (t.lyr.score || 0) >= 70).map(t => { const x = { ...t }; delete x.lyr; return x; });
+  const seen = new Set(hits.map(t => t.id)), seenK = new Set(hits.map(key));
+  const merged = hits.concat(items.filter(t => !seen.has(t.id) && !seenK.has(key(t))));
+  s.items = merged; s._lyrFor = merged;
+}
 function srchExtraHTML(q) {
   let h = "";
   const ql = q.toLowerCase();
@@ -5871,16 +5909,12 @@ function srchExtraHTML(q) {
       + cat.map(p => `<button class="tile alTile" data-svpl="${esc(p.id)}"><img loading="lazy" src="${esc(p.image || "/icon-192.png")}" onerror="this.onerror=null;this.src='/icon-192.png'" alt=""><div class="t1">${esc(p.title)}</div><div class="t2">${p.count ? p.count + " gaane" : "Playlist"}</div></button>`).join("")
       + `</div>`;
   }
-  const lyr = srchExtra.q === q ? srchExtra.lyr : [];
-  if (lyr.length) {
-    bindList("lyr", lyr);
-    h += `<h2 class="arH">🎤 Bol se mila gaana</h2>` + lyr.map((t, i) =>
-      `<div class="row lyrHit" data-ctx="lyr" data-i="${i}" data-id="${esc(t.id)}"><img loading="lazy" src="${esc(small(t.thumb) || ytThumb(t.id))}" onerror="this.onerror=null;this.src='/icon-192.png'"><div class="t"><div class="t1">${esc(t.title)}</div><div class="t2">${esc(t.artist)}${t.dur ? " · " + fmt(t.dur) : ""}</div><div class="lyrLine">🎤 “${esc((t.lyr && t.lyr.line) || "")}”</div></div><button class="icon more" data-more="${esc(t.id)}">${ICON.dots}</button></div>`).join("");
-  }
+  // v88: bol (lyrics) se mile gaane ab alag section me nahi — seedha Songs list me upar merge hote hain (srchLyrMerge)
   return h;
 }
 { const rawRenderSearchX = renderSearch;
   renderSearch = function () {
+    try { srchLyrMerge(); } catch (e) {}
     const r = rawRenderSearchX.apply(this, arguments);
     try {
       const s = searchState;
