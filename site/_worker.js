@@ -340,6 +340,76 @@ async function apkSend(env, caption) { // Telegram ka URL-fetch kabhi fail hota 
     return await tg("sendDocument", fd, true);
   } catch (e) { return { ok: false, error: scrub(String(e)) }; }
 }
+// v2.1: 🗄️ Telegram backup — sirf CONNECTED users ka data (users, people, liked/playlists/recent, downloads list, follows)
+// STORAGE_CHAT_ID (storage group) me gzip JSON file + pin. Har 6 ghante (data badla ho tab) / 24 ghante me zaroor. Admin: /backup, /restore.
+// Restore sirf missing rows bharta hai (udata: jiska rev bada wahi) — kuch delete/overwrite nahi hota. Khali DB pe pehli request pe auto-restore.
+const BK_EVERY = 6 * 3600e3, BK_MAX = 24 * 3600e3;
+let bkBusy = false, bkCheckAt = 0, bkBootDone = false;
+async function bkDump(env) {
+  const d = await db(env); await folDb(env).catch(() => {});
+  const all = async (q, ...a) => ((await d.prepare(q).bind(...a).all()).results) || [];
+  const people = await all("SELECT * FROM people WHERE connected = 1 AND chat_id > 0");
+  const users = await all("SELECT * FROM users WHERE chat_id > 0 AND linked = 1");
+  const ids = new Set([...people.map(r => Number(r.chat_id)), ...users.map(r => Number(r.chat_id))]);
+  const pick = rs => rs.filter(r => ids.has(Number(r.chat_id != null ? r.chat_id : r.cid)));
+  const udata = pick(await all("SELECT * FROM udata")), dls = pick(await all("SELECT * FROM dls"));
+  let fol = []; try { fol = pick(await all("SELECT * FROM fol")); } catch (e) {}
+  return { kind: "dhun-backup", v: 1, at: Date.now(), tables: { people, users, udata, dls, fol } };
+}
+const gz = async str => new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+const gunz = async buf => await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+async function tgBackup(env, why) {
+  if (!TG_TOKEN || !TG_GROUP) return { ok: false, error: "BOT_TOKEN / STORAGE_CHAT_ID missing" };
+  if (bkBusy) return { ok: false, error: "backup already chal raha hai" };
+  bkBusy = true;
+  try {
+    const d = await db(env); const data = await bkDump(env); const T = data.tables;
+    const json = JSON.stringify(data), sig = String(json.length) + ":" + T.udata.reduce((a, r) => a + (r.rev || 0), 0) + ":" + T.dls.length + ":" + T.users.length + ":" + T.fol.length;
+    if (why === "auto" && !T.people.length && !T.users.length) return { ok: true, skipped: "empty" }; // khali DB ka backup kabhi purane achhe backup ko replace na kare
+    if (why === "auto" && (await kvGet(d, "bk:sig")) === sig && Date.now() - Number((await kvGet(d, "bk:at")) || 0) < BK_MAX) { await kvSet(d, "bk:chk", Date.now()); return { ok: true, skipped: "no change" }; }
+    const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+    const fd = new FormData();
+    fd.append("chat_id", String(TG_GROUP));
+    fd.append("document", new Blob([await gz(json)], { type: "application/gzip" }), `dhun-backup-${day.replace(/[ :]/g, "-")}.json.gz`);
+    fd.append("caption", `🗄️ #dhun_backup ${day} IST (${why || "auto"})\n👥 ${T.people.length} connected · 🔗 ${T.users.length} links · ❤️ ${T.udata.length} libraries · ⬇️ ${T.dls.length} downloads · ⭐ ${T.fol.length} follows`);
+    fd.append("disable_notification", "true");
+    const m = await tg("sendDocument", fd, true);
+    const fid = (m.document || {}).file_id; if (!fid) throw new Error("document save nahi hua");
+    try { await tg("pinChatMessage", { chat_id: TG_GROUP, message_id: m.message_id, disable_notification: true }); } catch (e) {} // bot ko pin right ho tab
+    await kvSet(d, "bk:fid", fid); await kvSet(d, "bk:at", Date.now()); await kvSet(d, "bk:chk", Date.now()); await kvSet(d, "bk:sig", sig);
+    return { ok: true, message_id: m.message_id, counts: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.length])) };
+  } catch (e) { return { ok: false, error: scrub(String(e.message || e)) }; }
+  finally { bkBusy = false; }
+}
+async function tgRestore(env, fileId) {
+  if (!TG_TOKEN) return { ok: false, error: "BOT_TOKEN missing" };
+  const d = await db(env); await folDb(env).catch(() => {});
+  if (!fileId) fileId = await kvGet(d, "bk:fid");
+  if (!fileId && TG_GROUP) { try { const c = await tg("getChat", { chat_id: TG_GROUP }); const pm = c.pinned_message; if (pm && pm.document && /dhun-backup/.test(pm.document.file_name || "")) fileId = pm.document.file_id; } catch (e) {} }
+  if (!fileId) return { ok: false, error: "koi backup nahi mila (storage group me pinned backup chahiye)" };
+  const f = await tg("getFile", { file_id: fileId }); if (!f.file_path) return { ok: false, error: "file path nahi mila" };
+  const r = await fetch(TG_FILE + f.file_path); if (!r.ok) return { ok: false, error: "download fail " + r.status };
+  const data = JSON.parse(await gunz(await r.arrayBuffer()));
+  if (!data || data.kind !== "dhun-backup" || !data.tables) return { ok: false, error: "ye Dhun backup file nahi hai" };
+  const out = {};
+  const ins = async (t, rows) => { let n = 0; for (const row of rows || []) { const cols = Object.keys(row).filter(k => /^\w+$/.test(k)); if (!cols.length) continue; const res = await d.prepare(`INSERT OR IGNORE INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map(k => row[k])).run().catch(() => null); if (res && res.meta && res.meta.changes) n++; } return n; };
+  for (const t of ["people", "users", "dls", "fol"]) out[t] = await ins(t, data.tables[t]);
+  let nu = 0;
+  for (const row of data.tables.udata || []) {
+    const ex = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(row.chat_id).first();
+    if (!ex || (row.rev || 0) > (ex.rev || 0)) { await d.prepare("INSERT INTO udata (chat_id, liked, playlists, recent, rev, at) VALUES (?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET liked = excluded.liked, playlists = excluded.playlists, recent = excluded.recent, rev = excluded.rev, at = excluded.at").bind(row.chat_id, row.liked, row.playlists, row.recent, row.rev || 0, row.at || Date.now()).run(); nu++; if (env.MONGO) { try { env.MONGO.putU(row.chat_id, row.liked, row.playlists, row.recent, row.rev || 0, row.at || Date.now()); } catch (e) {} } }
+  }
+  out.udata = nu;
+  return { ok: true, from: data.at, restored: out };
+}
+function bkTick(env, ctx) { // har request pe sasta check (process me 10 min me ek baar)
+  const now = Date.now(); if (!TG_TOKEN || !TG_GROUP || !env.DB || bkBusy || now - bkCheckAt < 600e3) return; bkCheckAt = now;
+  ctx.waitUntil((async () => {
+    const d = await db(env);
+    if (!bkBootDone) { bkBootDone = true; const n0 = ((await d.prepare("SELECT (SELECT COUNT(*) FROM people) + (SELECT COUNT(*) FROM users) AS n").first()) || {}).n || 0; if (!n0) { const rr = await tgRestore(env).catch(e => ({ ok: false, error: String(e) })); console.log("[backup] fresh-boot restore:", JSON.stringify(rr)); } }
+    if (now - Number((await kvGet(d, "bk:chk")) || 0) >= BK_EVERY) await tgBackup(env, "auto");
+  })().catch(() => {}));
+}
 const OLD_BASE = "https://dhun.sites.tab.bot/";
 async function oldDataGet(c) { // purane server se user ka synced data (liked/playlists/recent)
   try { const r = await tfetch(OLD_BASE + "api/u/data", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "get", c }) }, 10000); return await r.json(); } catch (e) { return null; }
@@ -749,7 +819,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya backup file ko reply karke /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
@@ -850,6 +920,8 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/help") return say(ADMIN_HELP);
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
+  if (cmd === "/backup") { await say("🗄️ Backup ban raha hai…"); const r = await tgBackup(env, "manual"); return say(r.ok ? `✅ Backup storage group me save + pin ho gaya\n${Object.entries(r.counts || {}).map(([k, v]) => k + ": " + v).join(" · ")}` : "❌ Backup fail: " + r.error); }
+  if (cmd === "/restore") { const rd = m.reply_to_message && m.reply_to_message.document; const r = await tgRestore(env, rd ? rd.file_id : "").catch(e => ({ ok: false, error: scrub(String(e.message || e)) })); return say(r.ok ? `✅ Restore ho gaya (backup: ${hm(r.from)})\nNaye/missing rows bhare: ${Object.entries(r.restored).map(([k, v]) => k + ": " + v).join(" · ")}\n(Purana data delete/overwrite nahi hota)` : "❌ Restore fail: " + r.error); }
   if (cmd === "/app" || cmd === "/apk") { let vn = ""; try { const vr = await env.ASSETS.fetch(new Request(new URL("/app-version.json", new URL(SITE)), { headers: { "cache-control": "no-cache" } })); vn = String((await vr.json()).versionName || ""); } catch (e) {} const r = await apkSend(env, "🚀 Dhun" + (vn ? " v" + vn : "") + " — latest app"); return say(r && (r.ok || r.message_id) ? "📲 Dhun" + (vn ? " v" + vn : "") + " bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
   if (cmd === "/users") { const u = await adminUsers(d, text.split(/\s+/)[1] || 1); return say(u.text, u.pages > 1 ? { reply_markup: usersKb(u.page, u.pages) } : undefined); }
   const nRecip = async () => ((await d.prepare(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`).first()) || {}).n || 0;
@@ -1068,6 +1140,7 @@ async function tgRoute(p, req, env, u, ctx) {
       const r = await tg("setWebhook", { url: SITE + "api/tg/hook", secret_token: HOOK_SECRET, allowed_updates: ["message", "callback_query", "my_chat_member"], drop_pending_updates: false }).catch(e => ({ ok: false, error: scrub(String(e)) }));
       return J({ ok: !!r.ok, site: SITE, tg: scrub(JSON.stringify(r)).slice(0, 400) });
     }
+    if (b.op === "backup") return J(await tgBackup(env, "ops"));
     if (b.op === "apkpush") { const r = await apkSend(env, "🧪 Dhun APK — admin test copy"); return J({ ok: !!(r && (r.ok || r.message_id)), tg: scrub(JSON.stringify(r)).slice(0, 300) }); }
     if (b.op === "mongostats" || b.op === "mongobackfill" || b.op === "mongorestore") {
       if (!env.MONGO) return J({ ok: false, error: "Mongo off (MONGODB_URI missing?)" });
@@ -2031,6 +2104,7 @@ async function crashRoute(req) {
 export default {
   async fetch(req, env, ctx) {
     loadConfig(env, req);
+    try { bkTick(env, ctx); } catch (e) {}
     const u = new URL(req.url), p = u.pathname, q = (u.searchParams.get("q") || "").slice(0, 200), v = (u.searchParams.get("v") || "").slice(0, 60), id = u.searchParams.get("id") || "";
     try {
       if (p === "/api/songinfo") { if (!/^[\w-]{3,40}$/.test(id)) return J({ error: "bad id" }, 400); try { return J(await songInfoOf(id), 200, 21600); } catch (e) { return J({ error: 1 }); } }

@@ -26,6 +26,7 @@ Goal: koi bhi AI se change karwao, push ke baad **same app sabko update popup se
 - `OLD_BASE` (dhun.sites.tab.bot) purane server se data-import (/import) ke liye hai — ye jaan-boojh ke purana hai, mat badalna.
 - **Logo:** `/start` pe naya chrome logo photo jata hai — asset `site/logo-bot.png` (PNG hi rakhna, sendPhoto URL me safe). Logo badle to file replace + `?v=NN` bump karo.
 - **APK admin ko auto-send:** naya `versionCode` wali `app-version.json` pehli baar serve hone par worker `apkSend` se admin (env `ADMIN_ID`) ko test APK bhej deta hai (30 din me 1 baar per version). `/app` admin command se bhi latest APK chat me aata hai.
+- **Telegram backup:** connected users ka data (people/users/udata/dls/fol) har 6 ghante (change ho tab, 24h me zaroor) `STORAGE_CHAT_ID` group me gzip JSON + pin. Admin `/backup`, `/restore` (missing rows hi bharta hai). Khali DB pe pinned backup se auto-restore. Bot ko storage group me pin right chahiye.
 - Bot ka profile picture (avatar) Bot API se set nahi hota — admin ko `logo-bot.png` bhejo aur @BotFather → /setuserpic bolo.
 
 ## Checklist har release ke liye
