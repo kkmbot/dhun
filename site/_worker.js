@@ -341,8 +341,8 @@ async function apkSend(env, caption) { // Telegram ka URL-fetch kabhi fail hota 
   } catch (e) { return { ok: false, error: scrub(String(e)) }; }
 }
 // v2.1: 🗄️ Telegram backup — sirf CONNECTED users ka data (users, people, liked/playlists/recent, downloads list, follows)
-// STORAGE_CHAT_ID (storage group) me gzip JSON file + pin. Har 6 ghante (data badla ho tab) / 24 ghante me zaroor. Admin: /backup, /restore.
-// Restore sirf missing rows bharta hai (udata: jiska rev bada wahi) — kuch delete/overwrite nahi hota. Khali DB pe pehli request pe auto-restore.
+// STORAGE_CHAT_ID (storage group) me gzip JSON file (pin nahi hota). Har 6 ghante (data badla ho tab) / 24 ghante me zaroor. Admin: /backup, /restore.
+// Restore sirf missing rows bharta hai (udata: jiska rev bada wahi) — kuch delete/overwrite nahi hota. Khali DB pe pehli request pe last backup (kv) se auto-restore.
 const BK_EVERY = 6 * 3600e3, BK_MAX = 24 * 3600e3;
 let bkBusy = false, bkCheckAt = 0, bkBootDone = false;
 async function bkDump(env) {
@@ -375,7 +375,6 @@ async function tgBackup(env, why) {
     fd.append("disable_notification", "true");
     const m = await tg("sendDocument", fd, true);
     const fid = (m.document || {}).file_id; if (!fid) throw new Error("document save nahi hua");
-    try { await tg("pinChatMessage", { chat_id: TG_GROUP, message_id: m.message_id, disable_notification: true }); } catch (e) {} // bot ko pin right ho tab
     await kvSet(d, "bk:fid", fid); await kvSet(d, "bk:at", Date.now()); await kvSet(d, "bk:chk", Date.now()); await kvSet(d, "bk:sig", sig);
     return { ok: true, message_id: m.message_id, counts: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.length])) };
   } catch (e) { return { ok: false, error: scrub(String(e.message || e)) }; }
@@ -385,8 +384,7 @@ async function tgRestore(env, fileId) {
   if (!TG_TOKEN) return { ok: false, error: "BOT_TOKEN missing" };
   const d = await db(env); await folDb(env).catch(() => {});
   if (!fileId) fileId = await kvGet(d, "bk:fid");
-  if (!fileId && TG_GROUP) { try { const c = await tg("getChat", { chat_id: TG_GROUP }); const pm = c.pinned_message; if (pm && pm.document && /dhun-backup/.test(pm.document.file_name || "")) fileId = pm.document.file_id; } catch (e) {} }
-  if (!fileId) return { ok: false, error: "koi backup nahi mila (storage group me pinned backup chahiye)" };
+  if (!fileId) return { ok: false, error: "koi backup nahi mila — storage group se backup file bot ko forward karo aur caption/reply me /restore likho" };
   const f = await tg("getFile", { file_id: fileId }); if (!f.file_path) return { ok: false, error: "file path nahi mila" };
   const r = await fetch(TG_FILE + f.file_path); if (!r.ok) return { ok: false, error: "download fail " + r.status };
   const data = JSON.parse(await gunz(await r.arrayBuffer()));
@@ -730,7 +728,7 @@ async function tgStream(env, req, code, id) {
 const IST = 5.5 * 3600e3;
 const dayStart = () => Math.floor((Date.now() + IST) / 86400e3) * 86400e3 - IST;
 const istDate = ms => new Date(ms + IST).toISOString().slice(0, 10).split("-").reverse().join("-");
-const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
+const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk|backup|restore)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
 async function adminStats(d, env) {
   const t0 = dayStart(), w0 = Date.now() - 7 * 86400e3;
   const one = async (q, ...b) => ((await d.prepare(q).bind(...b).first()) || {}).n || 0;
@@ -819,7 +817,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya backup file ko reply karke /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
@@ -920,8 +918,8 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/help") return say(ADMIN_HELP);
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
-  if (cmd === "/backup") { await say("🗄️ Backup ban raha hai…"); const r = await tgBackup(env, "manual"); return say(r.ok ? `✅ Backup storage group me save + pin ho gaya\n${Object.entries(r.counts || {}).map(([k, v]) => k + ": " + v).join(" · ")}` : "❌ Backup fail: " + r.error); }
-  if (cmd === "/restore") { const rd = m.reply_to_message && m.reply_to_message.document; const r = await tgRestore(env, rd ? rd.file_id : "").catch(e => ({ ok: false, error: scrub(String(e.message || e)) })); return say(r.ok ? `✅ Restore ho gaya (backup: ${hm(r.from)})\nNaye/missing rows bhare: ${Object.entries(r.restored).map(([k, v]) => k + ": " + v).join(" · ")}\n(Purana data delete/overwrite nahi hota)` : "❌ Restore fail: " + r.error); }
+  if (cmd === "/backup") { await say("🗄️ Backup ban raha hai…"); const r = await tgBackup(env, "manual"); return say(r.ok ? `✅ Backup storage group me save ho gaya\n${Object.entries(r.counts || {}).map(([k, v]) => k + ": " + v).join(" · ")}` : "❌ Backup fail: " + r.error); }
+  if (cmd === "/restore") { const rd = m.document || (m.reply_to_message && m.reply_to_message.document); const r = await tgRestore(env, rd ? rd.file_id : "").catch(e => ({ ok: false, error: scrub(String(e.message || e)) })); return say(r.ok ? `✅ Restore ho gaya (backup: ${hm(r.from)})\nNaye/missing rows bhare: ${Object.entries(r.restored).map(([k, v]) => k + ": " + v).join(" · ")}\n(Purana data delete/overwrite nahi hota)` : "❌ Restore fail: " + r.error); }
   if (cmd === "/app" || cmd === "/apk") { let vn = ""; try { const vr = await env.ASSETS.fetch(new Request(new URL("/app-version.json", new URL(SITE)), { headers: { "cache-control": "no-cache" } })); vn = String((await vr.json()).versionName || ""); } catch (e) {} const r = await apkSend(env, "🚀 Dhun" + (vn ? " v" + vn : "") + " — latest app"); return say(r && (r.ok || r.message_id) ? "📲 Dhun" + (vn ? " v" + vn : "") + " bhej diya — upar APK dekho ✅" : "❌ APK send fail: " + ((r && r.error) || "?")); }
   if (cmd === "/users") { const u = await adminUsers(d, text.split(/\s+/)[1] || 1); return say(u.text, u.pages > 1 ? { reply_markup: usersKb(u.page, u.pages) } : undefined); }
   const nRecip = async () => ((await d.prepare(`SELECT COUNT(*) AS n FROM (${recipientsSQL})`).first()) || {}).n || 0;
