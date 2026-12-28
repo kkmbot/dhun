@@ -435,6 +435,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && tg
 function download(t, quiet) {
   if (!t) return;
   if (isYT(t)) { if (!quiet) toast("This one is from YouTube, it can't be downloaded"); return; }
+  if (t.src === "cs") { if (!quiet) toast("Ye gaana Dhun pe hi hai, download nahi hota"); return; }
   if (!tgMe.linked) { if (!tgPending.some(x => x.id === t.id)) tgPending.push(t); if (!quiet) tgConnectSheet(); return; }
   if (isDl(t.id)) { if (!quiet) toast("Already in your Telegram ✓"); return; }
   if (dlJobs.has(t.id)) return;
