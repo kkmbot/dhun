@@ -12,9 +12,14 @@ WP="${WP_BIN:-/usr/local/bin/wireproxy}"
 if [ "${YT_WARP:-1}" != "0" ] && [ -x "$WGCF" ] && [ -x "$WP" ]; then
   mkdir -p "$WARP_DIR"
   if [ ! -s "$WARP_DIR/wgcf-profile.conf" ]; then
-    echo "[warp] naya WARP account register kar rahe hain…"
-    (cd "$WARP_DIR" && "$WGCF" register --accept-tos >/dev/null 2>&1 && "$WGCF" generate >/dev/null 2>&1) \
-      || echo "[warp] register nahi hua — direct chalenge"
+    # Cloudflare datacenter IP se register par kabhi 429 deta hai — 3 baar try (beech me 10s)
+    n=0; reg=""
+    while [ $n -lt 3 ]; do
+      echo "[warp] naya WARP account register kar rahe hain (try $((n+1))/3)…"
+      reg=$(cd "$WARP_DIR" && "$WGCF" register --accept-tos 2>&1) && reg=$(cd "$WARP_DIR" && "$WGCF" generate 2>&1) && break
+      n=$((n+1)); sleep 10
+    done
+    [ -s "$WARP_DIR/wgcf-profile.conf" ] || { export YT_WARP_ERR="register-failed: $(echo "$reg" | tail -1 | cut -c1-120)"; echo "[warp] register nahi hua ($YT_WARP_ERR) — direct chalenge"; }
   fi
   if [ -s "$WARP_DIR/wgcf-profile.conf" ]; then
     printf 'WGConfig = %s/wgcf-profile.conf\n\n[Socks5]\nBindAddress = %s\n' "$WARP_DIR" "$SOCKS" > "$WARP_DIR/wireproxy.conf"
@@ -35,9 +40,12 @@ if [ "${YT_WARP:-1}" != "0" ] && [ -x "$WGCF" ] && [ -x "$WP" ]; then
       fi
       i=$((i+1)); sleep 2
     done
-    [ -n "${YT_SOCKS:-}" ] || { echo "[warp] tunnel ready nahi hua — direct chalenge"; pkill -f wireproxy 2>/dev/null || true; }
+    if [ -n "${YT_SOCKS:-}" ]; then export YT_WARP_ERR=""; else
+      export YT_WARP_ERR="tunnel-failed: WARP WireGuard handshake nahi hua (server par UDP 2408 ya 500/4500 band ho sakta hai)"
+      echo "[warp] tunnel ready nahi hua — direct chalenge ($YT_WARP_ERR)"; pkill -f wireproxy 2>/dev/null || true; fi
   fi
 else
+  export YT_WARP_ERR="off: YT_WARP=0 ya wgcf/wireproxy binary nahi"
   echo "[warp] off (YT_WARP=0 ya binary nahi) — direct"
 fi
 
