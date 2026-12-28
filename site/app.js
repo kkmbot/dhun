@@ -706,6 +706,7 @@ function playUrl(t, url, my, autoplay, startAt, attempt) {
 }
 async function onFail(t, url, my, startAt, autoplay, attempt) {
   clearTimeout(stallTimer);
+  if (attempt >= 3) { status("Ye gaana abhi kahin se nahi mila — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500); } // backup bhi fail: loop nahi
   if (/\/api\/tg\/stream/.test(url)) { status("Telegram copy didn't load, playing from JioSaavn…"); const sid = t.sid || t.id; try { const d = await api("/api/song?id=" + encodeURIComponent(sid)); if (my === loadToken && d.track && d.track.url) return playUrl({ ...t, tg: false }, withQ(d.track.url, curQ()), my, autoplay, startAt, 0); } catch (e) {} status("This song couldn't play"); return; }
   if (attempt === 0 && /_(320|96|48)\.mp4/.test(url)) { status("Trying another quality…"); return playUrl(t, url.replace(/_(320|96|48)\.mp4/, "_160.mp4"), my, autoplay, startAt, 1); }
   if (attempt <= 1 && (t.src === "saavn" || (resolved[t.id] && resolved[t.id].sid))) {
@@ -752,7 +753,14 @@ async function ytFallback(t, my, startAt, autoplay) {
 function loadYTApi() { return new Promise(res => { if (window.YT && YT.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }); }
 async function playYT(t, my, startAt, autoplay) {
   // v2.0.1: user ke kehne par video (iframe) player band — sirf audio. Audio na mile to gaana skip.
-  if (!window.__allowYtVideo) { if (my !== loadToken) return; status("Ye gaana abhi nahi chal raha — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  if (!window.__allowYtVideo) { // v2.0.1: skip se pehle har raasta: phone pe dobara (fresh), phir wahi gaana JioSaavn se, phir hi skip
+    if (my !== loadToken) return;
+    const ytn = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DhunYt;
+    if (ytn && !t.ytnFresh) { t.ytnFresh = 1; status("Dobara try kar rahe hain…"); let ok = false; try { ok = !!(await ytn.resolve({ id: t.id, fresh: true })).ok; } catch (e) {} if (my !== loadToken) return; if (ok) { const o = queue[qi]; if (o) { o.ytnBad = 0; o.ytnFresh = 1; } return ytFallback(o || t, my, startAt, autoplay); } }
+    const cur = queue[qi] || t;
+    if (!cur.svTried) { cur.svTried = 1; status("Doosre source se la rahe hain…"); try { const d = await api("/api/match?q=" + encodeURIComponent(`${cur.title || ""} ${cur.artist || ""}`.trim())); if (my !== loadToken) return; if (d && d.track && d.track.url) return playUrl({ ...cur, ...d.track, id: cur.id, ytid: t.id, src: "saavn" }, withQ(d.track.url, curQ()), my, autoplay, startAt, 3); } catch (e) {} }
+    if (my !== loadToken) return; status("Ye gaana abhi kahin se nahi mila — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500);
+  }
   mode = "yt"; audio.pause(); audio.removeAttribute("src");
   await loadYTApi(); if (my !== loadToken) return;
   $("#yt").classList.add("on");

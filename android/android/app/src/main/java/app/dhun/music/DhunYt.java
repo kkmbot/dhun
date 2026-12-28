@@ -132,6 +132,9 @@ public final class DhunYt {
                 if (h != null) try { h.disconnect(); } catch (Exception ignored) {}
             }
         }
+        try { // aakhri backup: NewPipeExtractor (deciphering ke saath)
+            Stream np = DhunNp.resolve(id); CACHE.put(id, np); return np;
+        } catch (Throwable e) { last = last + " | " + e.getMessage(); }
         throw new Exception("yt: " + last);
     }
 
