@@ -96,76 +96,10 @@ async function probePiped(b, v) {
   if (!a.length) throw new Error(b + " no audio");
   return { url: a[0].url, via: new URL(b).host, ms: Date.now() - t0 };
 }
-// v2.0.1: Metrolist jaisa direct YouTube audio — InnerTube /player tokenless clients (ANDROID_VR, IOS) se seedha googlevideo
-// audio URL. URL server ke IP se bandha hota hai, isliye /api/yd se proxy hota hai (range + UA ke saath). App (Android) yahi kaam
-// phone par khud karta hai (DhunYtPlugin), ye web/iPhone ke liye hai.
-const YT_CLIENTS = [ // yt-dlp ka JS-less default VISIONOS (ANDROID_VR 2026-08 se ~1 MiB pe 403, IOS ko PO token chahiye)
-  { c: { clientName: "VISIONOS", clientVersion: "1.02", deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" },
-  { c: { clientName: "VISIONOS", clientVersion: "0.1", deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "1.3.21O771" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" },
-];
-const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
-  let w = 0; const dur = r => r ? (r.skipOffsetMilliseconds != null ? Math.ceil(+r.skipOffsetMilliseconds / 1000) : +((/(?:^|&)length_seconds=(\d+)/.exec(r.playerVars || "") || [])[1] || 0)) : 0;
-  for (const a of j.adPlacements || []) { const r = a && a.adPlacementRenderer; if (r && r.config && r.config.adPlacementConfig && r.config.adPlacementConfig.kind === "AD_PLACEMENT_KIND_START") w += dur(r.renderer && r.renderer.instreamVideoAdRenderer); }
-  for (const a of j.adSlots || []) { const r = a && a.adSlotRenderer; if (r && r.adSlotMetadata && r.adSlotMetadata.triggerEvent === "SLOT_TRIGGER_EVENT_BEFORE_CONTENT") for (const x of walk(r.fulfillmentContent || {}, "instreamVideoAdRenderer")) w += dur(x); }
-  return w;
-};
-const ytStreamHd = ua => ({ "user-agent": ua, accept: "*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.youtube.com/", origin: "https://www.youtube.com" });
-async function ytDirect(v) {
-  const hit = memGet("yd" + v); if (hit) return hit;
-  let last = "";
-  for (const k of YT_CLIENTS) {
-    try {
-      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
-      const j = await r.json(); const st = (j.playabilityStatus || {}).status;
-      if (st !== "OK") { last = st + " " + ((j.playabilityStatus || {}).reason || ""); continue; }
-      const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || "") && !f.isDrc && !/drc/.test(f.xtags || ""));
-      if (!af.length) { last = "no direct audio"; continue; }
-      af.sort((a, b) => ((/mp4/.test(b.mimeType) ? 1 : 0) - (/mp4/.test(a.mimeType) ? 1 : 0)) || ((b.bitrate || 0) - (a.bitrate || 0))); // m4a pehle (Safari/iPhone bhi chalata hai)
-      const f = af[0]; const ad = ytAdWait(j);
-      if (ad > 45) { last = k.c.clientName + " ad " + ad + "s"; continue; }
-      if (!ad) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
-      const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName, availAt: Date.now() + ad * 1000 };
-      memSet("yd" + v, o, 4 * 3600); return o;
-    } catch (e) { last = String(e && e.message || e); }
-  }
-  throw new Error("yt direct: " + last);
-}
-// googlevideo ab sirf bounded range (~1 MiB tak) deta hai: 1 MiB tukde, 403 pe aadha (64 KiB tak), phir naya URL (4 baar) usi byte se.
-async function ytDirectProxy(req, v) {
-  let o; try { o = await ytDirect(v); } catch (e) { return J({ error: scrub(e.message) }, 502); }
-  if (!o.len) { try { const r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" } }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
-  const total = o.len; if (!total) return J({ error: "yt size unknown" }, 502);
-  let start = 0, end = total - 1, partial = false;
-  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") || "");
-  if (m) { partial = true; if (m[1]) start = +m[1]; if (m[2]) end = Math.min(total - 1, +m[2]); if (!m[1] && m[2]) { start = Math.max(0, total - +m[2]); end = total - 1; } }
-  if (start >= total) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + total, "access-control-allow-origin": "*" } });
-  let pos = start, chunk = 1 << 20, refresh = 0;
-  const body = new ReadableStream({
-    async pull(ctl) {
-      if (pos > end) return ctl.close();
-      for (;;) {
-        const wait = (o.availAt || 0) - Date.now(); if (wait > 0) await sleep(Math.min(wait, 45000));
-        const to = Math.min(end, pos + chunk - 1);
-        let r = null; try { r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` } }); } catch (e) {}
-        if (r && (r.status === 206 || r.status === 200)) {
-          const buf = new Uint8Array(await r.arrayBuffer()); if (!buf.length) return ctl.close();
-          const part = r.status === 200 && pos > 0 ? buf.subarray(pos, to + 1) : buf; ctl.enqueue(part); pos += part.length; refresh = 0; return;
-        }
-        if (r && (r.status === 403 || r.status === 416) && chunk > 65536) { chunk = Math.max(65536, chunk >> 1); continue; }
-        if (refresh >= 4) return ctl.error(new Error("yt stream " + (r && r.status)));
-        refresh++; chunk = 1 << 20; MEM.delete("yd" + v); try { o = await ytDirect(v); } catch (e) { return ctl.error(e); }
-      }
-    }
-  });
-  const out = new Headers({ "content-type": o.mime, "accept-ranges": "bytes", "cache-control": "no-store", "access-control-allow-origin": "*", "content-length": String(end - start + 1) });
-  if (partial) out.set("content-range", `bytes ${start}-${end}/${total}`);
-  return new Response(body, { status: partial ? 206 : 200, headers: out });
-}
-async function probeDirect(v) { const t0 = Date.now(); await ytDirect(v); return { url: SITE + "api/yd?v=" + v, via: "direct", ms: Math.max(0, Date.now() - t0 - 400) }; }
 async function sources(v) {
   const hit = memGet("src" + v); if (hit) return hit;
   const inv = await invList();
-  const ps = [probeDirect(v), ...inv.map(b => probeInv(b, v)), ...PIPED.map(b => probePiped(b, v))];
+  const ps = [...inv.map(b => probeInv(b, v)), ...PIPED.map(b => probePiped(b, v))];
   // wait for first success, then give stragglers a short grace window
   const out = [];
   const tagged = ps.map(p => p.then(x => { out.push(x); return x; }));
@@ -607,8 +541,6 @@ function db(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS bcast (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, text TEXT, from_chat INTEGER, msg_id INTEGER, status TEXT, total INTEGER DEFAULT 0, sent INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0, lease INTEGER DEFAULT 0, created INTEGER, done_at INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS logm (minute INTEGER PRIMARY KEY, n INTEGER DEFAULT 0, dropped INTEGER DEFAULT 0)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS sreq (id INTEGER PRIMARY KEY AUTOINCREMENT, q TEXT, chat_id INTEGER, name TEXT, ip TEXT, status TEXT DEFAULT 'new', at INTEGER)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS csongs (id INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT, thumb_id TEXT, title TEXT, artist TEXT, dur INTEGER, mime TEXT, bytes INTEGER, at INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS bq (bid INTEGER, chat_id INTEGER, state INTEGER DEFAULT 0, PRIMARY KEY (bid, chat_id))"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS devices (did TEXT PRIMARY KEY, first_at INTEGER, last_at INTEGER, pf TEXT, v TEXT, listen INTEGER DEFAULT 0, chat_id INTEGER DEFAULT 0, lday INTEGER DEFAULT 0, ltoday INTEGER DEFAULT 0, pings INTEGER DEFAULT 0)"),
     env.DB.prepare("INSERT OR IGNORE INTO people (chat_id, username, name, first_at, last_seen, blocked, connected) SELECT chat_id, MAX(username), MAX(name), MIN(COALESCE(NULLIF(linked,0), created)), MAX(COALESCE(NULLIF(linked,0), created)), 0, 1 FROM users WHERE chat_id IS NOT NULL AND chat_id > 0 GROUP BY chat_id"),
@@ -885,12 +817,12 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/admin → ➕ Add song – audio file bhejo (users ki "🙏 Request" bhi yahin aati hai: ➕ Add karo dabao), gaana app ki search me sabko milega (ya seedha audio bhejo → ➕ Dhun me add karo)\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
 const kb = rows => ({ inline_keyboard: rows.map(r => r.map(([text, data]) => ({ text, callback_data: data }))) });
-const PANEL_KB = kb([[["📊 Stats", "a:stats"], ["👥 Users", "a:users"]], [["🎵 Top songs", "a:top"], ["📢 Broadcast", "a:bc"]], [["🔄 Refresh", "a:refresh"], ["❓ Help", "a:help"]], [["➕ Add song", "a:addsong"], ["🎶 Added songs", "a:songs"]], [["🧪 Test log", "a:testlog"]]]);
+const PANEL_KB = kb([[["📊 Stats", "a:stats"], ["👥 Users", "a:users"]], [["🎵 Top songs", "a:top"], ["📢 Broadcast", "a:bc"]], [["🔄 Refresh", "a:refresh"], ["❓ Help", "a:help"]], [["🧪 Test log", "a:testlog"]]]);
 const backKb = refresh => kb([...(refresh ? [[["🔄 Refresh", refresh]]] : []), [["« Back", "a:panel"]]]);
 const istTime = ms => new Date(ms + IST).toISOString().slice(11, 19);
 async function panelText(d) {
@@ -935,70 +867,6 @@ async function previewBcast(d, m, act) {
   await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: `📣 Preview 👆 (${what})\n\nYe message ${n} user${n === 1 ? "" : "s"} ko jayega${blk ? ` (${blk} blocked skip honge)` : ""}. Bilkul aisa hi dikhega.`, reply_markup: kb([[[`✅ Send to ${n} user${n === 1 ? "" : "s"}`, "b:send:" + w.id]], [["🧪 Dry run", "b:dry:" + w.id], ["❌ Cancel", "b:x:" + w.id]]]) });
   return true;
 }
-// ---------- v2.0.1: Admin "Add song" — admin bot me audio bhejta hai, wo gaana app ki search me sabko milta hai ----------
-// Audio Telegram par hi rehta hai (file_id); app /api/cs/stream se sunta hai. Caption "Title - Artist" se naam badal sakte ho.
-const ADDSONG_TEXT = "➕ Add song\n\nAb gaane ki audio file bhejo (mp3/m4a, 20 MB tak). Caption me \"Gaane ka naam - Singer\" likh sakte ho, warna file ka naam/tag use hoga.\n\n15 min tak jo bhi audio bhejoge, add ho jayega.";
-const audioOf = m => m && (m.audio || (m.document && /^audio\//.test(m.document.mime_type || "") ? m.document : null));
-async function addSong(d, m) {
-  const a = audioOf(m); if (!a) return null;
-  let title = a.title || "", artist = a.performer || "";
-  const cap = String(m.caption || "").trim();
-  if (cap) { const pr = cap.split(/\s+[-–|]\s+/); title = pr[0].trim(); if (pr[1]) artist = pr.slice(1).join(" - ").trim(); }
-  if (!title) title = String(a.file_name || "Song").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[_]+/g, " ").trim();
-  if (!artist) artist = "Dhun";
-  const th = (a.thumbnail || a.thumb || {}).file_id || "";
-  const r = await d.prepare("INSERT INTO csongs (file_id, thumb_id, title, artist, dur, mime, bytes, at) VALUES (?,?,?,?,?,?,?,?)").bind(a.file_id, th, title.slice(0, 200), artist.slice(0, 200), a.duration || 0, a.mime_type || "audio/mpeg", a.file_size || 0, Date.now()).run();
-  const id = (r.meta && r.meta.last_row_id) || ((await d.prepare("SELECT MAX(id) AS id FROM csongs").first()) || {}).id;
-  return { id, title, artist, big: (a.file_size || 0) > 20e6 };
-}
-const csOut = r => ({ id: "cs_" + r.id, src: "cs", title: r.title, artist: r.artist, album: "", dur: r.dur || 0, thumb: r.thumb_id ? SITE + "api/cs/thumb?id=" + r.id : SITE + "icon-512.png", url: SITE + "api/cs/stream?id=" + r.id });
-async function csSearch(d, q) {
-  const w = String(q || "").toLowerCase().split(/\s+/).filter(x => x.length > 1).slice(0, 5); if (!w.length) return [];
-  const rows = ((await d.prepare("SELECT * FROM csongs ORDER BY id DESC LIMIT 500").all()).results || []);
-  return rows.filter(r => { const h = (r.title + " " + r.artist).toLowerCase(); return w.every(x => h.includes(x)); }).slice(0, 10).map(csOut);
-}
-async function csStream(env, req, id, thumb) {
-  const d = await db(env); const r = await d.prepare("SELECT * FROM csongs WHERE id = ?").bind(+id || 0).first();
-  if (!r) return J({ error: "song nahi mila" }, 404);
-  const fid = thumb ? r.thumb_id : r.file_id; if (!fid) return J({ error: "no thumb" }, 404);
-  const hd = {}; const rg = req.headers.get("range"); if (rg && !thumb) hd.range = rg;
-  let path = await tgPath(fid); let up = await fetch(TG_FILE + path, { headers: hd });
-  if (up.status === 404 || up.status === 400) { MEM.delete("tgf:" + fid); path = await tgPath(fid); up = await fetch(TG_FILE + path, { headers: hd }); }
-  if (!up.ok) return J({ error: "Telegram file unavailable (" + up.status + ")" }, 502);
-  const out = new Headers({ "content-type": thumb ? "image/jpeg" : (r.mime || "audio/mpeg"), "accept-ranges": "bytes", "cache-control": "public, max-age=" + (thumb ? 86400 : 3600), "access-control-allow-origin": "*" });
-  for (const k of ["content-length", "content-range"]) { const v = up.headers.get(k); if (v) out.set(k, v); }
-  return new Response(up.body, { status: up.status, headers: out });
-}
-// v2.0.1: app me gaana na mile to user "Request karo" dabata hai -> admin ko bot me message (➕ Add karo button).
-// Add hone par request karne wale ko (agar Telegram connected hai) bot DM: "aapka gaana add ho gaya".
-async function songReq(env, req) {
-  if (req.method !== "POST") return J({ error: "POST" }, 405);
-  let b = {}; try { b = await req.json(); } catch (e) {}
-  const q = String(b.q || "").replace(/\s+/g, " ").trim().slice(0, 150); if (q.length < 2) return J({ error: "gaane ka naam likho" }, 400);
-  const ip = clientIP(req); const rk = "sreq:" + ip; const n = memGet(rk) || 0; if (n >= 10) return J({ error: "Thodi der baad request karo" }, 429); memSet(rk, n + 1, 3600);
-  const d = await db(env);
-  const dup = await d.prepare("SELECT id FROM sreq WHERE lower(q) = lower(?) AND status = 'new' AND at > ?").bind(q, Date.now() - 6 * 3600e3).first();
-  let chat_id = 0; try { const u = b.code ? await userOf(d, String(b.code)) : null; chat_id = (u && u.chat_id) || 0; } catch (e) {}
-  const name = String(b.name || "").slice(0, 40);
-  const r = await d.prepare("INSERT INTO sreq (q, chat_id, name, ip, status, at) VALUES (?,?,?,?, 'new', ?)").bind(q, chat_id, name, ip, Date.now()).run();
-  const id = (r.meta && r.meta.last_row_id) || ((await d.prepare("SELECT MAX(id) AS id FROM sreq").first()) || {}).id;
-  if (!dup && TG_ADMIN) { const who = chat_id ? (name || "Telegram user") + " (Telegram connected, add hone pe bata dunga)" : (name || "Guest"); await tg("sendMessage", { chat_id: TG_ADMIN, text: `🙏 Gaane ki request #${id}\n\n🎵 ${q}\n👤 ${who}\n\n➕ Add karo dabao, phir audio file bhejo.`, reply_markup: kb([[["➕ Add karo", "r:add:" + id], ["❌ Ignore", "r:x:" + id]]]) }).catch(() => {}); }
-  return J({ ok: true, id });
-}
-async function reqDone(d, act) { // last chuni hui request ko poora karo + user ko batao
-  const w = await d.prepare("SELECT v FROM kv WHERE k = 'addreq'").first(); if (!w) return "";
-  await d.prepare("DELETE FROM kv WHERE k = 'addreq'").run();
-  const r = await d.prepare("SELECT * FROM sreq WHERE id = ?").bind(+w.v).first(); if (!r) return "";
-  const all = ((await d.prepare("SELECT DISTINCT chat_id FROM sreq WHERE lower(q) = lower(?) AND status = 'new' AND chat_id > 0").bind(r.q).all()).results || []);
-  await d.prepare("UPDATE sreq SET status = 'done' WHERE lower(q) = lower(?) AND status = 'new'").bind(r.q).run();
-  let told = 0; for (const u of all) { try { await act("sendMessage", { chat_id: u.chat_id, text: `🎉 Aapka maanga gaana "${r.q}" Dhun me add ho gaya!\nApp kholo aur search karke suno 🎧` }); told++; } catch (e) {} }
-  return `\n📨 Request #${r.id} poori${told ? `, ${told} user ko bata diya` : ""}.`;
-}
-async function csList(d) {
-  const rows = ((await d.prepare("SELECT id, title, artist FROM csongs ORDER BY id DESC LIMIT 20").all()).results || []);
-  const n = ((await d.prepare("SELECT COUNT(*) AS n FROM csongs").first()) || {}).n || 0;
-  return { text: "🎶 Added songs (" + n + ")\n\n" + (rows.length ? rows.map(r => `#${r.id} ${r.title} – ${r.artist}`).join("\n") + "\n\n🗑 dabao to hatao:" : "Abhi koi gaana add nahi kiya. ➕ Add song dabao."), rows };
-}
 async function tgCallback(env, ctx, d, q, dry) {
   const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(e => ({ error: e.message || "?" }));
   let answered = false;
@@ -1017,18 +885,6 @@ async function tgCallback(env, ctx, d, q, dry) {
     if (data === "a:top") { await edit(await adminTop(d), backKb("a:top")); return ans(""); }
     if (data === "a:testlog") { const r = await testLog(env, from); return ans(r.message_id ? `✅ Test log bheja (msg #${r.message_id})` : `❌ Log nahi gaya: ${(r.error || "?").slice(0, 150)}`, true); }
     if (data === "a:help") { await edit(ADMIN_HELP_BTN, backKb("")); return ans(""); }
-    if (data === "a:addsong") { await d.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('addsong', ?)").bind(String(Date.now())).run(); await act("sendMessage", { chat_id, text: ADDSONG_TEXT, reply_markup: kb([[["✅ Ho gaya", "a:addsong_x"]]]) }); return ans("🎵 Audio bhejo"); }
-    if (data === "a:addsong_x") { await d.prepare("DELETE FROM kv WHERE k = 'addsong'").run(); await edit("✅ Add song band. Dobara: /admin → ➕ Add song", { inline_keyboard: [] }); return ans(""); }
-    if (data === "a:songs") { const l = await csList(d); await edit(l.text, kb([...l.rows.map(r => [["🗑 #" + r.id + " " + r.title.slice(0, 30), "s:del:" + r.id]]), [["« Back", "a:panel"]]])); return ans(""); }
-    const sd = /^s:del:(\d+)$/.exec(data); if (sd) { await d.prepare("DELETE FROM csongs WHERE id = ?").bind(+sd[1]).run(); const l = await csList(d); await edit(l.text, kb([...l.rows.map(r => [["🗑 #" + r.id + " " + r.title.slice(0, 30), "s:del:" + r.id]]), [["« Back", "a:panel"]]])); return ans("🗑 Hata diya"); }
-    if (data === "s:add") { const src = msg.reply_to_message; const r = src ? await addSong(d, src) : null; if (!r) return ans("Audio nahi mila, file dobara bhejo.", true); const rd = await reqDone(d, act); await edit(`✅ Add ho gaya: ${r.title} – ${r.artist}\nAb app me search karke sun sakte ho.${r.big ? "\n⚠️ File 20 MB se badi hai, Telegram se stream nahi hogi." : ""}${rd}`, { inline_keyboard: [] }); return ans("✅ Added"); }
-    const rq = /^r:(add|x):(\d+)$/.exec(data);
-    if (rq) {
-      if (rq[1] === "x") { await d.prepare("UPDATE sreq SET status = 'ignored' WHERE id = ?").bind(+rq[2]).run(); await edit((msg.text || "Request") + "\n\n❌ Ignore kiya", { inline_keyboard: [] }); return ans("Ignored"); }
-      await d.batch([d.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('addsong', ?)").bind(String(Date.now())), d.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('addreq', ?)").bind(rq[2])]);
-      await act("sendMessage", { chat_id, text: ADDSONG_TEXT, reply_markup: kb([[["✅ Ho gaya", "a:addsong_x"]]]) }); return ans("🎵 Audio bhejo");
-    }
-    if (data === "s:no") { await edit("Theek hai, add nahi kiya.", { inline_keyboard: [] }); return ans(""); }
     if (data === "a:bc") {
       const id = await startAwait(d, chat_id);
       if (!id) return ans("Ek broadcast abhi chal raha hai, khatam hone do.", true);
@@ -1237,11 +1093,6 @@ async function tgHook(env, req, ctx) {
   if (from.id === TG_ADMIN && m.chat.id === TG_ADMIN && !/^\//.test(text)) {
     const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(() => ({}));
     if (await previewBcast(d, m, act)) return done();
-    if (audioOf(m)) {
-      const w = await d.prepare("SELECT v FROM kv WHERE k = 'addsong'").first();
-      if (w && Date.now() - +w.v < 15 * 60e3) { const r = await addSong(d, m); await d.prepare("UPDATE kv SET v = ? WHERE k = 'addsong'").bind(String(Date.now())).run(); const rd = await reqDone(d, act); await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: `✅ Add ho gaya: ${r.title} – ${r.artist}\nApp me search karke sun sakte ho. Aur bhejo, ya ✅ Ho gaya dabao.${r.big ? "\n⚠️ File 20 MB se badi hai, stream nahi hogi." : ""}${rd}`, reply_markup: kb([[["✅ Ho gaya", "a:addsong_x"]]]) }); return done(); }
-      await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "Ye gaana Dhun app me sabke liye add karna hai?", reply_markup: kb([[["➕ Dhun me add karo", "s:add"]], [["📢 Broadcast karna hai", "a:bc"], ["❌ Nahi", "s:no"]]]) }); return done();
-    }
     await say("Ye message sab users ko bhejna hai? Isi message ko reply karke /broadcast likho, ya /admin → 📢 Broadcast. Saare commands: /help"); return done(); }
   if (/^\/start/.test(text) || /^\/help/i.test(text)) await say(HELLO(SITE, await festTg(env)), LINK_BTNS(SITE));
   else await say(`Songs download karne ke liye Dhun app use karo: ${SITE}`);
@@ -2303,16 +2154,7 @@ export default {
         if (!q) return J({ items: [] });
         const kind = u.searchParams.get("kind") || "songs";
         let items = [], via = "saavn";
-        // v2.0.1: YouTube Music bhi hamesha (YouTube.js jaisa InnerTube WEB_REMIX search) — JioSaavn ke baad jo gaane wahan nahi hain wo YT Music se
-        const ytP = kind === "songs" ? Promise.race([searchYTM(q, "songs").catch(() => []), new Promise(r => setTimeout(() => r([]), 3500))]) : Promise.resolve([]);
         let fix = ""; if (kind !== "videos") { try { const r = await svSearchFix(q); items = r.items; fix = r.fix; } catch (e) {} }
-        if (kind === "songs") { try {
-          const nk = x => String(x || "").toLowerCase().replace(/\(.*?\)|\[.*?\]|official|video|audio|lyrics?|full song/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, "");
-          const have = new Set(items.map(x => nk(x.title)));
-          const yt = ((await ytP) || []).filter(x => x && x.id && !have.has(nk(x.title))).slice(0, 10).map(x => ({ ...x, src: "yt" }));
-          if (yt.length) items = [...items, ...yt];
-        } catch (e) {} }
-        if (kind === "songs") { try { const cs = await csSearch(await db(env), q); if (cs.length) { const seen = new Set(cs.map(x => (x.title + "|" + x.artist).toLowerCase())); items = [...cs, ...items.filter(x => !seen.has((x.title + "|" + x.artist).toLowerCase()))]; } } catch (e) {} }
         if (!items.length) { via = "youtube"; try { items = await searchYTM(q, kind); } catch (e) {} if (!items.length) { try { items = await searchFallback(q); } catch (e) {} } items = items.map(x => ({ ...x, src: "yt" })); }
         return J(fix && via === "saavn" ? { items, via, fix } : { items, via }, 200, items.length ? 600 : 0);
       }
@@ -2357,9 +2199,6 @@ export default {
         } catch (e) {}
         return J(out, 200, fcache);
       }
-      if (p === "/api/songreq") return songReq(env, req);
-      if (p === "/api/yd") { if (!/^[\w-]{11}$/.test(v)) return J({ error: "bad id" }, 400); return ytDirectProxy(req, v); }
-      if (p === "/api/cs/stream" || p === "/api/cs/thumb") return csStream(env, req, u.searchParams.get("id") || "", p === "/api/cs/thumb");
       if (p === "/api/sources") {
         if (!/^[\w-]{11}$/.test(v)) return J({ error: "bad id" }, 400);
         return J({ sources: await sources(v) });

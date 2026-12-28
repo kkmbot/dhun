@@ -151,8 +151,8 @@ function renderSearch() {
     body = `<div class="seg"><button data-kind="songs" class="${s.kind === "songs" ? "on" : ""}">Songs</button><button data-kind="videos" class="${s.kind === "videos" ? "on" : ""}">YouTube</button></div>`;
     if (s.loading) body += `<div class="spin"></div>`;
     else if (s.error) body += `<div class="empty">Couldn't search right now (${esc(s.error)}).<br>Check your connection and try again.</div>`;
-    else if (!s.items.length) body += `<div class="empty">No results for “${esc(s.q)}”.${s.kind === "songs" ? `<br><a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a>` : ""}<div class="reqBox" style="margin:14px auto 0;text-align:center"><small style="opacity:.7">Gaana nahi mila? Admin add kar dega 🙏</small><br><button class="podPill" data-songreq="${esc(s.q)}" style="margin-top:8px">🙏 Request karo</button></div></div>`;
-    else { bindList("search", s.items); body += s.items.map((t, i) => rowHTML(t, i, "search")).join(""); if (s.kind === "songs") body += `<div class="empty" style="padding:18px 16px 28px">Not the version you wanted? <a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a><div class="reqBox" style="margin:14px auto 0;text-align:center"><small style="opacity:.7">Gaana nahi mila? Admin add kar dega 🙏</small><br><button class="podPill" data-songreq="${esc(s.q)}" style="margin-top:8px">🙏 Request karo</button></div></div>`; }
+    else if (!s.items.length) body += `<div class="empty">No results for “${esc(s.q)}”.${s.kind === "songs" ? `<br><a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a>` : ""}</div>`;
+    else { bindList("search", s.items); body += s.items.map((t, i) => rowHTML(t, i, "search")).join(""); if (s.kind === "songs") body += `<div class="empty" style="padding:18px 16px 28px">Not the version you wanted? <a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a></div>`; }
   } else {
     if (searches.length) body += `<h2>Recent Searches <a data-act="clearSearches">Clear</a></h2><div class="sugg">${searches.slice(0, 6).map(x => `<button data-sq="${esc(x)}">${ICON.clock}${esc(x)}</button>`).join("")}</div>`;
     body += `<h2>Browse</h2><div class="chips">${CHIPS.map(([n, g]) => `<button class="chip" data-sq="${esc(n === "Old is Gold" ? "old hindi songs" : n + " songs")}" style="background:linear-gradient(135deg,${g})">${esc(n)}</button>`).join("")}</div>`;
@@ -435,7 +435,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && tg
 function download(t, quiet) {
   if (!t) return;
   if (isYT(t)) { if (!quiet) toast("This one is from YouTube, it can't be downloaded"); return; }
-  if (t.src === "cs") { if (!quiet) toast("Ye gaana Dhun pe hi hai, download nahi hota"); return; }
   if (!tgMe.linked) { if (!tgPending.some(x => x.id === t.id)) tgPending.push(t); if (!quiet) tgConnectSheet(); return; }
   if (isDl(t.id)) { if (!quiet) toast("Already in your Telegram ✓"); return; }
   if (dlJobs.has(t.id)) return;
@@ -706,7 +705,6 @@ function playUrl(t, url, my, autoplay, startAt, attempt) {
 }
 async function onFail(t, url, my, startAt, autoplay, attempt) {
   clearTimeout(stallTimer);
-  if (attempt >= 3) { status("Ye gaana abhi kahin se nahi mila — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500); } // backup bhi fail: loop nahi
   if (/\/api\/tg\/stream/.test(url)) { status("Telegram copy didn't load, playing from JioSaavn…"); const sid = t.sid || t.id; try { const d = await api("/api/song?id=" + encodeURIComponent(sid)); if (my === loadToken && d.track && d.track.url) return playUrl({ ...t, tg: false }, withQ(d.track.url, curQ()), my, autoplay, startAt, 0); } catch (e) {} status("This song couldn't play"); return; }
   if (attempt === 0 && /_(320|96|48)\.mp4/.test(url)) { status("Trying another quality…"); return playUrl(t, url.replace(/_(320|96|48)\.mp4/, "_160.mp4"), my, autoplay, startAt, 1); }
   if (attempt <= 1 && (t.src === "saavn" || (resolved[t.id] && resolved[t.id].sid))) {
@@ -721,28 +719,12 @@ async function ytFallback(t, my, startAt, autoplay) {
   let ytid = isYT(t) || isLegacy(t) ? t.id : (t.ytid || "");
   if (!ytid) { try { ytid = (await api("/api/yt?q=" + encodeURIComponent(`${t.title} ${t.artist}`))).id; } catch (e) {} if (my !== loadToken) return; if (ytid) t.ytid = ytid; }
   if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
-  // v2.0.1 (Metrolist jaisa): Android app me phone khud YouTube se direct audio nikalta hai (DhunYt native) — normal <audio>,
-  // to play/pause/seek/background sab sahi; iframe player sirf sabse aakhri raasta.
-  const ytn = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DhunYt;
-  if (ytn && !/forceyt=1/.test(location.search) && !t.ytnBad) {
-    let ok = false; try { ok = !!(await ytn.resolve({ id: ytid })).ok; } catch (e) {}
-    if (my !== loadToken) return;
-    if (ok) {
-      const nu = "https://dhunyt.local/a?id=" + ytid;
-      audio.onerror = () => { if (my === loadToken) { t.ytnBad = 1; ytFallback(t, my, startAt, autoplay); } };
-      audio.onplaying = () => { if (my === loadToken) { clearTimeout(stallTimer); status(""); prepNext(); syncQ(); } };
-      audio.src = nu; syncQ(nu);
-      if (startAt) { const s0 = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s0; } catch (e) {} }, { once: true }); }
-      if (autoplay) { audio.play().catch(() => {}); stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) { t.ytnBad = 1; ytFallback(t, my, startAt, autoplay); } }, 12000); } else audio.load();
-      return;
-    }
-  }
   let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {}
   if (my !== loadToken) return;
   if (srcs.length && !/forceyt=1/.test(location.search)) {
     audio.onerror = () => { if (my === loadToken) playYT({ ...t, id: ytid }, my, startAt, autoplay); };
     audio.onplaying = () => { if (my === loadToken) { clearTimeout(stallTimer); status(""); prepNext(); } };
-    audio.src = eqRouted && srcs[0].via !== "direct" ? "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; syncQ();
+    audio.src = eqRouted ? "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; syncQ();
     if (autoplay) { audio.play().catch(() => {}); stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) playYT({ ...t, id: ytid }, my, startAt, autoplay); }, 9000); }
     return;
   }
@@ -752,20 +734,11 @@ async function ytFallback(t, my, startAt, autoplay) {
 // YouTube IFrame fallback (last resort; foreground only)
 function loadYTApi() { return new Promise(res => { if (window.YT && YT.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }); }
 async function playYT(t, my, startAt, autoplay) {
-  // v2.0.1: user ke kehne par video (iframe) player band — sirf audio. Audio na mile to gaana skip.
-  if (!window.__allowYtVideo) { // v2.0.1: skip se pehle har raasta: phone pe dobara (fresh), phir wahi gaana JioSaavn se, phir hi skip
-    if (my !== loadToken) return;
-    const ytn = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DhunYt;
-    if (ytn && !t.ytnFresh) { t.ytnFresh = 1; status("Dobara try kar rahe hain…"); let ok = false; try { ok = !!(await ytn.resolve({ id: t.id, fresh: true })).ok; } catch (e) {} if (my !== loadToken) return; if (ok) { const o = queue[qi]; if (o) { o.ytnBad = 0; o.ytnFresh = 1; } return ytFallback(o || t, my, startAt, autoplay); } }
-    const cur = queue[qi] || t;
-    if (!cur.svTried) { cur.svTried = 1; status("Doosre source se la rahe hain…"); try { const d = await api("/api/match?q=" + encodeURIComponent(`${cur.title || ""} ${cur.artist || ""}`.trim())); if (my !== loadToken) return; if (d && d.track && d.track.url) return playUrl({ ...cur, ...d.track, id: cur.id, ytid: t.id, src: "saavn" }, withQ(d.track.url, curQ()), my, autoplay, startAt, 3); } catch (e) {} }
-    if (my !== loadToken) return; status("Ye gaana abhi kahin se nahi mila — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500);
-  }
   mode = "yt"; audio.pause(); audio.removeAttribute("src");
   await loadYTApi(); if (my !== loadToken) return;
   $("#yt").classList.add("on");
   const vars = { autoplay: autoplay ? 1 : 0, playsinline: 1, controls: 1, start: Math.floor(startAt || 0), rel: 0, modestbranding: 1 };
-  const onState = e => { if (my !== loadToken) return; if (e.data === 0) return next(true); if (e.data === 1) userPaused = false; else if (e.data === 2) userPaused = true; syncPlay(); };
+  const onState = e => { if (my !== loadToken) return; if (e.data === 0) next(true); syncPlay(); };
   if (ytPlayer && ytReady) { ytPlayer.loadVideoById({ videoId: t.id, startSeconds: startAt || 0 }); if (!autoplay) ytPlayer.pauseVideo(); }
   else {
     $("#yt").innerHTML = '<div id="ytp"></div>';
@@ -777,8 +750,7 @@ async function playYT(t, my, startAt, autoplay) {
 function stopYT() { clearInterval(ytTimer); if (ytPlayer && ytReady) { try { ytPlayer.stopVideo(); } catch (e) {} } $("#yt").classList.remove("on"); }
 
 const P = {
-  playing() { if (mode === "yt") { if (!(ytPlayer && ytReady && ytPlayer.getPlayerState)) return !userPaused; const s = ytPlayer.getPlayerState(); return s === 1 || s === 3 || (s === -1 && !userPaused); } return !audio.paused; }, // v2.0.1: buffering (3) ko paused samajh ke dobara play hota tha
-
+  playing() { return mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) : !audio.paused; },
   time() { return mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0) : audio.currentTime; },
   dur() { const t = queue[qi]; const d = mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getDuration ? ytPlayer.getDuration() : 0) : audio.duration; return isFinite(d) && d > 0 ? d : (t && t.dur) || 0; },
   play() { userPaused = false; if (eqOn && mode === "audio") eqRoute(); if (mode === "yt") { ytPlayer && ytReady && ytPlayer.playVideo(); return; } if (!audio.src) return loadCurrent(true, resumeAt()); audio.play().catch(() => {}); },
@@ -5629,22 +5601,13 @@ if (window.DHUN_NATIVE) { // v2.0.1: pehli baar app khulte hi notification permi
     const r = await ex.notifyPerm(false).catch(() => null); if (!r || r.granted) { store.set("notifAsked", 1); return; }
     store.set("notifAsked", 1); await ex.notifyPerm(true).catch(() => {}); } catch (e) {} }, 3500);
 }
-if (window.DHUN_NATIVE) { // v2.0.1: app khulte hi + wapas aane par auto-check (30 min me 1 baar). Naya version ho to popup khud aata hai,
-  // "Check for update" dabane ki zaroorat nahi. "Baad me" = us version ke liye 6 ghante chup.
-  let updBusy = false;
-  const autoUpd = async () => {
-    if (updBusy || document.getElementById("updOv") || document.hidden) return;
-    if (Date.now() - (store.get("updAutoAt") || 0) < 30 * 60e3) return;
-    updBusy = true;
-    try { const v = await api("/api/app-version"); if (!v || !v.versionCode) return; store.set("updAutoAt", Date.now());
-      const sn = store.get("updSnooze") || {};
-      if (v.versionCode > Math.max(DHUN_VER.code, await nativeCode()) && store.get("updSeen") !== v.versionCode && !(sn.v === v.versionCode && Date.now() - sn.at < 6 * 3600e3)) {
-        showUpdOv(v); const later = document.querySelector("#updOv .updLater"); if (later) later.addEventListener("click", () => store.set("updSnooze", { v: v.versionCode, at: Date.now() }));
-      }
-    } catch (e) {} finally { updBusy = false; }
-  };
-  setTimeout(autoUpd, 3000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(autoUpd, 1500); });
+if (window.DHUN_NATIVE) { // app khulte hi din me 1 baar auto-check (naya version ho to popup, "Baad me" wala version fir nahi dikhata)
+  setTimeout(async () => {
+    try { if (Date.now() - (store.get("updAutoAt") || 0) < 86400e3) return; store.set("updAutoAt", Date.now());
+      const v = await api("/api/app-version"); if (!v || !v.versionCode) return;
+      if (v.versionCode > Math.max(DHUN_VER.code, await nativeCode()) && store.get("updSeen") !== v.versionCode) showUpdOv(v);
+    } catch (e) {}
+  }, 9000);
 }
 
 // ===== v2.1: "Songs for <naam>" — taste-based personal mix tile (home top, iPhone pe bhi) =====
@@ -6578,17 +6541,3 @@ window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crash
     } catch (e) {}
   }, 500);
 })();
-
-// v2.0.1: "Request karo" — gaana na mile to admin ko request (bot me aata hai, wo audio add kar deta hai)
-document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-songreq]"); if (!b) return;
-  e.preventDefault(); e.stopPropagation();
-  const def = b.getAttribute("data-songreq") || "";
-  const q = (prompt("Kaunsa gaana chahiye? (naam + singer)", def) || "").trim(); if (q.length < 2) return;
-  b.disabled = true; b.textContent = "Bhej rahe hain…";
-  try {
-    const r = await post("/api/songreq", { q, code: (typeof tgCode === "string" && tgMe && tgMe.linked) ? tgCode : "", name: (typeof dhunMyName === "function" ? dhunMyName() : "") });
-    if (r && r.ok) { b.textContent = "✅ Request bhej di"; toast(tgMe && tgMe.linked ? "Request gayi ✅ Add hote hi Telegram pe bata denge" : "Request gayi ✅ Admin jaldi add kar dega"); }
-    else { b.disabled = false; b.textContent = "🙏 Request karo"; toast((r && r.error) || "Request nahi gayi, dobara try karo"); }
-  } catch (x) { b.disabled = false; b.textContent = "🙏 Request karo"; toast("Request nahi gayi, internet check karo"); }
-}, true);
