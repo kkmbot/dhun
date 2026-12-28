@@ -30,15 +30,41 @@ public final class DhunYt {
 
     private static final Map<String, Stream> CACHE = new ConcurrentHashMap<>();
 
+    // AsterTune/Metrolist ka order: VISIONOS (poora track, na cipher na PO token), phir naye/purane ANDROID_VR, phir IOS.
+    // name, version, client id, user agent, extra json, userAgent context me bhi daalna? ("1")
     private static final String[][] CLIENTS = {
-        // name, version, client id, user agent, extra json
-        {"ANDROID_VR", "1.61.48", "28",
-         "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-         "{\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32}"},
-        {"IOS", "20.10.4", "5",
-         "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-         "{\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\"}"},
+        {"VISIONOS", "0.1", "101",
+         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+         "{\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.3.21O771\"}", "0"},
+        {"ANDROID_VR", "1.65.10", "28",
+         "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+         "{\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32}", "1"},
+        {"ANDROID_VR", "1.43.32", "28",
+         "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)",
+         "{\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12\",\"androidSdkVersion\":32}", "1"},
+        {"IOS", "21.03.1", "5",
+         "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
+         "{\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.2.22C152\"}", "0"},
     };
+
+    /** googlevideo ko lagna chahiye request usi client se aayi (warna thodi der baad refuse). */
+    static void streamHeaders(HttpURLConnection h, String ua) {
+        h.setRequestProperty("User-Agent", ua);
+        h.setRequestProperty("Accept", "*/*");
+        h.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+        h.setRequestProperty("Referer", "https://www.youtube.com/");
+        h.setRequestProperty("Origin", "https://www.youtube.com");
+    }
+
+    static boolean streamOk(String url, String ua) {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(url).openConnection();
+            h.setConnectTimeout(6000); h.setReadTimeout(6000);
+            streamHeaders(h, ua); h.setRequestProperty("Range", "bytes=0-1");
+            int c = h.getResponseCode(); return c == 200 || c == 206;
+        } catch (Exception e) { return false; } finally { if (h != null) try { h.disconnect(); } catch (Exception ignored) {} }
+    }
 
     private DhunYt() {}
 
@@ -55,16 +81,20 @@ public final class DhunYt {
             try {
                 JSONObject client = new JSONObject(k[4]);
                 client.put("clientName", k[0]).put("clientVersion", k[1]).put("hl", "en").put("gl", "IN");
+                if ("1".equals(k[5])) client.put("userAgent", k[3]);
                 JSONObject body = new JSONObject();
                 body.put("context", new JSONObject().put("client", client));
                 body.put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-                h = (HttpURLConnection) new URL("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false").openConnection();
+                h = (HttpURLConnection) new URL("https://music.youtube.com/youtubei/v1/player?prettyPrint=false").openConnection();
                 h.setConnectTimeout(8000); h.setReadTimeout(10000);
                 h.setRequestMethod("POST"); h.setDoOutput(true);
                 h.setRequestProperty("Content-Type", "application/json");
                 h.setRequestProperty("User-Agent", k[3]);
                 h.setRequestProperty("X-YouTube-Client-Name", k[2]);
                 h.setRequestProperty("X-YouTube-Client-Version", k[1]);
+                h.setRequestProperty("X-Goog-Api-Format-Version", "1");
+                h.setRequestProperty("X-Origin", "https://music.youtube.com");
+                h.setRequestProperty("Referer", "https://music.youtube.com/");
                 try (OutputStream os = h.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
                 int code = h.getResponseCode();
                 InputStream is = code < 400 ? h.getInputStream() : h.getErrorStream();
@@ -87,6 +117,8 @@ public final class DhunYt {
                     if (score > bestScore) { bestScore = score; best = f; }
                 }
                 if (best == null) { last = "no direct audio"; continue; }
+                boolean lastClient = k == CLIENTS[CLIENTS.length - 1];
+                if (!lastClient && !streamOk(best.getString("url"), k[3])) { last = k[0] + " stream refused"; continue; }
                 Stream s = new Stream();
                 s.url = best.getString("url"); s.ua = k[3]; s.client = k[0];
                 s.mime = best.optString("mimeType", "audio/mp4").split(";")[0];
@@ -114,7 +146,7 @@ public final class DhunYt {
                 Stream s = resolve(id, attempt > 0);
                 HttpURLConnection h = (HttpURLConnection) new URL(s.url).openConnection();
                 h.setConnectTimeout(10000); h.setReadTimeout(20000);
-                h.setRequestProperty("User-Agent", s.ua);
+                streamHeaders(h, s.ua);
                 h.setRequestProperty("Accept-Encoding", "identity");
                 h.setRequestProperty("Range", range != null ? range : "bytes=0-");
                 int code = h.getResponseCode();

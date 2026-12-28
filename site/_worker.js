@@ -99,22 +99,27 @@ async function probePiped(b, v) {
 // v2.0.1: Metrolist jaisa direct YouTube audio — InnerTube /player tokenless clients (ANDROID_VR, IOS) se seedha googlevideo
 // audio URL. URL server ke IP se bandha hota hai, isliye /api/yd se proxy hota hai (range + UA ke saath). App (Android) yahi kaam
 // phone par khud karta hai (DhunYtPlugin), ye web/iPhone ke liye hai.
-const YT_CLIENTS = [
-  { c: { clientName: "ANDROID_VR", clientVersion: "1.61.48", deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32 }, n: 28, ua: "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" },
-  { c: { clientName: "IOS", clientVersion: "20.10.4", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82" }, n: 5, ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)" },
+const YT_CLIENTS = [ // AsterTune/Metrolist order: VISIONOS pehle (poora track, no cipher/PO token)
+  { c: { clientName: "VISIONOS", clientVersion: "0.1", deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "1.3.21O771" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" },
+  { c: { clientName: "ANDROID_VR", clientVersion: "1.65.10", deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32 }, n: 28, ctxUa: 1, ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" },
+  { c: { clientName: "ANDROID_VR", clientVersion: "1.43.32", deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12", androidSdkVersion: 32 }, n: 28, ctxUa: 1, ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)" },
+  { c: { clientName: "IOS", clientVersion: "21.03.1", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.2.22C152" }, n: 5, ua: "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)" },
 ];
+const ytStreamHd = ua => ({ "user-agent": ua, accept: "*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.youtube.com/", origin: "https://www.youtube.com" });
 async function ytDirect(v) {
   const hit = memGet("yd" + v); if (hit) return hit;
   let last = "";
   for (const k of YT_CLIENTS) {
     try {
-      const r = await tfetch("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion }, body: JSON.stringify({ context: { client: { ...k.c, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
+      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, ...(k.ctxUa ? { userAgent: k.ua } : {}), hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
       const j = await r.json(); const st = (j.playabilityStatus || {}).status;
       if (st !== "OK") { last = st + " " + ((j.playabilityStatus || {}).reason || ""); continue; }
       const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || ""));
       if (!af.length) { last = "no direct audio"; continue; }
       af.sort((a, b) => ((/mp4/.test(b.mimeType) ? 1 : 0) - (/mp4/.test(a.mimeType) ? 1 : 0)) || ((b.bitrate || 0) - (a.bitrate || 0))); // m4a pehle (Safari/iPhone bhi chalata hai)
-      const f = af[0]; const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName };
+      const f = af[0];
+      if (k !== YT_CLIENTS[YT_CLIENTS.length - 1]) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
+      const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName };
       memSet("yd" + v, o, 4 * 3600); return o;
     } catch (e) { last = String(e && e.message || e); }
   }
@@ -122,7 +127,7 @@ async function ytDirect(v) {
 }
 async function ytDirectProxy(req, v) {
   let o; try { o = await ytDirect(v); } catch (e) { return J({ error: scrub(e.message) }, 502); }
-  const go = o => { const hd = { "user-agent": o.ua }; hd.range = req.headers.get("range") || "bytes=0-"; return fetch(o.url, { headers: hd }); };
+  const go = o => { const hd = ytStreamHd(o.ua); hd.range = req.headers.get("range") || "bytes=0-"; return fetch(o.url, { headers: hd }); };
   let up = await go(o);
   if (up.status === 403 || up.status === 410) { MEM.delete("yd" + v); try { o = await ytDirect(v); up = await go(o); } catch (e) {} }
   if (!up.ok) return J({ error: "yt " + up.status }, 502);
