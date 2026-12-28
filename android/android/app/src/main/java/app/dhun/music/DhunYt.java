@@ -45,6 +45,10 @@ public final class DhunYt {
         {"VISIONOS", "0.1", "101",
          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
          "{\"deviceMake\":\"Apple\",\"deviceModel\":\"RealityDevice14,1\",\"osName\":\"visionOS\",\"osVersion\":\"1.3.21O771\"}"},
+        // v2.0.2: yt-dlp (2026-12) ka pehla default 'tv_samsung' — PO token nahi maangta, direct URL wale formats hi use hote hain
+        {"TVHTML5", "5.20260707", "7",
+         "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+         "{\"deviceMake\":\"Samsung\",\"deviceModel\":\"UKS9800\",\"osName\":\"Tizen\",\"osVersion\":\"2.4.0\"}"},
     };
 
     private DhunYt() {}

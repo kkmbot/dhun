@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { webcrypto } from "node:crypto";
 import { openD1 } from "./d1.mjs";
 import worker from "../site/_worker.js";
+import "./ytsocks.mjs"; // v2.0.2: YT_SOCKS set ho to YouTube requests WARP tunnel se (fail-safe)
 
 // --- tiny Workers shims (worker code is fully self-contained) -----------------
 if (!globalThis.crypto) globalThis.crypto = webcrypto;

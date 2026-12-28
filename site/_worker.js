@@ -102,6 +102,8 @@ async function probePiped(b, v) {
 const YT_CLIENTS = [ // yt-dlp ka JS-less default VISIONOS (ANDROID_VR 2026-08 se ~1 MiB pe 403, IOS ko PO token chahiye)
   { c: { clientName: "VISIONOS", clientVersion: "1.02", deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" },
   { c: { clientName: "VISIONOS", clientVersion: "0.1", deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "1.3.21O771" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" },
+  // v2.0.2: yt-dlp (2026-12) ka pehla default 'tv_samsung' — PO token nahi maangta; direct URL wale formats hi use hote hain
+  { c: { clientName: "TVHTML5", clientVersion: "5.20260707", deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0" }, n: 7, ua: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1" },
 ];
 const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
   let w = 0; const dur = r => r ? (r.skipOffsetMilliseconds != null ? Math.ceil(+r.skipOffsetMilliseconds / 1000) : +((/(?:^|&)length_seconds=(\d+)/.exec(r.playerVars || "") || [])[1] || 0)) : 0;
@@ -109,13 +111,14 @@ const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
   for (const a of j.adSlots || []) { const r = a && a.adSlotRenderer; if (r && r.adSlotMetadata && r.adSlotMetadata.triggerEvent === "SLOT_TRIGGER_EVENT_BEFORE_CONTENT") for (const x of walk(r.fulfillmentContent || {}, "instreamVideoAdRenderer")) w += dur(x); }
   return w;
 };
+const yfetch = (...a) => (globalThis.__dhunYfetch || fetch)(...a); // v2.0.2: YouTube-only fetch (server par WARP tunnel, fail-safe)
 const ytStreamHd = ua => ({ "user-agent": ua, accept: "*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.youtube.com/", origin: "https://www.youtube.com" });
 async function ytDirect(v) {
   const hit = memGet("yd" + v); if (hit) return hit;
   let last = "";
   for (const k of YT_CLIENTS) {
     try {
-      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
+      const r = await yfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }), signal: AbortSignal.timeout(9000) }, 9000);
       const j = await r.json(); const st = (j.playabilityStatus || {}).status;
       if (st !== "OK") { last = st + " " + ((j.playabilityStatus || {}).reason || ""); continue; }
       const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || "") && !f.isDrc && !/drc/.test(f.xtags || ""));
@@ -123,7 +126,7 @@ async function ytDirect(v) {
       af.sort((a, b) => ((/mp4/.test(b.mimeType) ? 1 : 0) - (/mp4/.test(a.mimeType) ? 1 : 0)) || ((b.bitrate || 0) - (a.bitrate || 0))); // m4a pehle (Safari/iPhone bhi chalata hai)
       const f = af[0]; const ad = ytAdWait(j);
       if (ad > 45) { last = k.c.clientName + " ad " + ad + "s"; continue; }
-      if (!ad) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
+      if (!ad) { const chk = await yfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" }, signal: AbortSignal.timeout(6000) }).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
       const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName, availAt: Date.now() + ad * 1000 };
       memSet("yd" + v, o, 4 * 3600); return o;
     } catch (e) { last = String(e && e.message || e); }
@@ -133,7 +136,7 @@ async function ytDirect(v) {
 // googlevideo ab sirf bounded range (~1 MiB tak) deta hai: 1 MiB tukde, 403 pe aadha (64 KiB tak), phir naya URL (4 baar) usi byte se.
 async function ytDirectProxy(req, v) {
   let o; try { o = await ytDirect(v); } catch (e) { return J({ error: scrub(e.message) }, 502); }
-  if (!o.len) { try { const r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" } }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
+  if (!o.len) { try { const r = await yfetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" }, signal: AbortSignal.timeout(8000) }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
   const total = o.len; if (!total) return J({ error: "yt size unknown" }, 502);
   let start = 0, end = total - 1, partial = false;
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") || "");
@@ -146,7 +149,7 @@ async function ytDirectProxy(req, v) {
       for (;;) {
         const wait = (o.availAt || 0) - Date.now(); if (wait > 0) await sleep(Math.min(wait, 45000));
         const to = Math.min(end, pos + chunk - 1);
-        let r = null; try { r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` } }); } catch (e) {}
+        let r = null; try { r = await yfetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` }, signal: AbortSignal.timeout(15000) }); } catch (e) {}
         if (r && (r.status === 206 || r.status === 200)) {
           const buf = new Uint8Array(await r.arrayBuffer()); if (!buf.length) return ctl.close();
           const part = r.status === 200 && pos > 0 ? buf.subarray(pos, to + 1) : buf; ctl.enqueue(part); pos += part.length; refresh = 0; return;
