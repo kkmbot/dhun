@@ -751,6 +751,8 @@ async function ytFallback(t, my, startAt, autoplay) {
 // YouTube IFrame fallback (last resort; foreground only)
 function loadYTApi() { return new Promise(res => { if (window.YT && YT.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }); }
 async function playYT(t, my, startAt, autoplay) {
+  // v2.0.1: user ke kehne par video (iframe) player band — sirf audio. Audio na mile to gaana skip.
+  if (!window.__allowYtVideo) { if (my !== loadToken) return; status("Ye gaana abhi nahi chal raha — agla chala rahe hain"); return setTimeout(() => my === loadToken && next(true), 1500); }
   mode = "yt"; audio.pause(); audio.removeAttribute("src");
   await loadYTApi(); if (my !== loadToken) return;
   $("#yt").classList.add("on");
