@@ -2,7 +2,7 @@
   "versionCode": 88,
   "versionName": "2.0.2",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "Naya: YouTube gaane ab background me, sirf audio, bina ads ke zyada bharosemand se chalenge 🎧 (server aur app dono ka YouTube fix) + upar chalta hua development banner",
+  "notes": "Search me galat gaane ka bug aur 'Request karo' button ka crash fix ho gaya 🙏 (v2.0.3)",
   "force": false,
   "bytes": 8167904
 }
