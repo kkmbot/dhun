@@ -3,8 +3,10 @@
 const YTM = "https://music.youtube.com/youtubei/v1/";
 const YTM_CTX = { client: { clientName: "WEB_REMIX", clientVersion: "1.20250310.01.00", hl: "en", gl: "IN" } };
 const SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D", VIDEOS = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D";
-const INV_FIXED = ["https://yt.chocolatemoo53.com","https://invidious.materialio.us","https://inv.nadeko.net","https://invidious.nerdvpn.de","https://yewtu.be","https://invidious.tiekoetter.com","https://invidious.f5.si","https://invidious.ducks.party","https://inv.perditum.com","https://iv.melmac.space","https://invidious.privacyredirect.com","https://invidious.reallyaweso.me"];
-const PIPED = ["https://pipedapi.ducks.party","https://api.piped.private.coffee","https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de","https://pipedapi.reallyaweso.me","https://pipedapi.leptons.xyz","https://pipedapi.drgns.space","https://pipedapi.nosebs.ru"];
+// v2.0.5: fallback instances env se bhi badle ja sakte hain (Coolify env me comma separated) — apna self-hosted instance ho to usi se chalao
+const envList = (k, d) => (typeof process !== "undefined" && process.env && process.env[k] ? String(process.env[k]).split(/[\s,]+/).filter(Boolean) : d);
+const INV_FIXED = envList("INV_BASES", ["https://yt.chocolatemoo53.com","https://invidious.materialio.us","https://inv.nadeko.net","https://invidious.nerdvpn.de","https://yewtu.be","https://invidious.tiekoetter.com","https://invidious.f5.si","https://invidious.ducks.party","https://inv.perditum.com","https://iv.melmac.space","https://invidious.privacyredirect.com","https://invidious.reallyaweso.me"]);
+const PIPED = envList("PIPED_BASES", ["https://pipedapi.ducks.party","https://api.piped.private.coffee","https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de","https://pipedapi.reallyaweso.me","https://pipedapi.leptons.xyz","https://pipedapi.drgns.space","https://pipedapi.nosebs.ru"]);
 const J = (o, s = 200, maxAge = 0) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": maxAge ? `public, max-age=${maxAge}` : "no-store", "access-control-allow-origin": "*" } });
 
 // Lyrics translate ("apni language me"): free keyless Google endpoints, tried in order. GET ?q=<text>&tl=<lang> -> { text, sl } | { error: 1 }
