@@ -47,6 +47,7 @@ function serveAssets(reqOrUrl) {
         "content-length": String(buf.length),
         "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600",
         "access-control-allow-origin": "*",
+        ...(ext === ".apk" ? { "content-encoding": "identity", "cache-control": "no-cache, no-transform" } : {}),
       },
     });
   } catch {
@@ -155,7 +156,7 @@ const server = http.createServer(async (req, res) => {
     const skip = new Set(["set-cookie", "content-length", "transfer-encoding", "connection", "keep-alive"]);
     for (const [k, v] of out.headers.entries()) if (!skip.has(k.toLowerCase())) h[k] = v;
     const cl = out.headers.get("content-length"); // v79: APK jaise downloads ko size chahiye (app updater ka % isi se chalta hai)
-    if (cl && /^\d+$/.test(cl) && !out.headers.get("content-encoding")) h["content-length"] = cl;
+    if (cl && /^\d+$/.test(cl) && /^(identity)?$/i.test(out.headers.get("content-encoding") || "")) h["content-length"] = cl;
     const cookies = typeof out.headers.getSetCookie === "function" ? out.headers.getSetCookie() : [];
     if (cookies.length) res.setHeader("set-cookie", cookies);
     res.writeHead(out.status, h);
