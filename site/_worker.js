@@ -99,41 +99,67 @@ async function probePiped(b, v) {
 // v2.0.1: Metrolist jaisa direct YouTube audio — InnerTube /player tokenless clients (ANDROID_VR, IOS) se seedha googlevideo
 // audio URL. URL server ke IP se bandha hota hai, isliye /api/yd se proxy hota hai (range + UA ke saath). App (Android) yahi kaam
 // phone par khud karta hai (DhunYtPlugin), ye web/iPhone ke liye hai.
-const YT_CLIENTS = [ // AsterTune/Metrolist order: VISIONOS pehle (poora track, no cipher/PO token)
+const YT_CLIENTS = [ // yt-dlp ka JS-less default VISIONOS (ANDROID_VR 2026-08 se ~1 MiB pe 403, IOS ko PO token chahiye)
+  { c: { clientName: "VISIONOS", clientVersion: "1.02", deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" },
   { c: { clientName: "VISIONOS", clientVersion: "0.1", deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "1.3.21O771" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" },
-  { c: { clientName: "ANDROID_VR", clientVersion: "1.65.10", deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32 }, n: 28, ctxUa: 1, ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip" },
-  { c: { clientName: "ANDROID_VR", clientVersion: "1.43.32", deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12", androidSdkVersion: 32 }, n: 28, ctxUa: 1, ua: "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)" },
-  { c: { clientName: "IOS", clientVersion: "21.03.1", deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.2.22C152" }, n: 5, ua: "com.google.ios.youtube/21.03.1 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)" },
 ];
+const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
+  let w = 0; const dur = r => r ? (r.skipOffsetMilliseconds != null ? Math.ceil(+r.skipOffsetMilliseconds / 1000) : +((/(?:^|&)length_seconds=(\d+)/.exec(r.playerVars || "") || [])[1] || 0)) : 0;
+  for (const a of j.adPlacements || []) { const r = a && a.adPlacementRenderer; if (r && r.config && r.config.adPlacementConfig && r.config.adPlacementConfig.kind === "AD_PLACEMENT_KIND_START") w += dur(r.renderer && r.renderer.instreamVideoAdRenderer); }
+  for (const a of j.adSlots || []) { const r = a && a.adSlotRenderer; if (r && r.adSlotMetadata && r.adSlotMetadata.triggerEvent === "SLOT_TRIGGER_EVENT_BEFORE_CONTENT") for (const x of walk(r.fulfillmentContent || {}, "instreamVideoAdRenderer")) w += dur(x); }
+  return w;
+};
 const ytStreamHd = ua => ({ "user-agent": ua, accept: "*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.youtube.com/", origin: "https://www.youtube.com" });
 async function ytDirect(v) {
   const hit = memGet("yd" + v); if (hit) return hit;
   let last = "";
   for (const k of YT_CLIENTS) {
     try {
-      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, ...(k.ctxUa ? { userAgent: k.ua } : {}), hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
+      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
       const j = await r.json(); const st = (j.playabilityStatus || {}).status;
       if (st !== "OK") { last = st + " " + ((j.playabilityStatus || {}).reason || ""); continue; }
-      const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || ""));
+      const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || "") && !f.isDrc && !/drc/.test(f.xtags || ""));
       if (!af.length) { last = "no direct audio"; continue; }
       af.sort((a, b) => ((/mp4/.test(b.mimeType) ? 1 : 0) - (/mp4/.test(a.mimeType) ? 1 : 0)) || ((b.bitrate || 0) - (a.bitrate || 0))); // m4a pehle (Safari/iPhone bhi chalata hai)
-      const f = af[0];
-      if (k !== YT_CLIENTS[YT_CLIENTS.length - 1]) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
-      const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName };
+      const f = af[0]; const ad = ytAdWait(j);
+      if (ad > 45) { last = k.c.clientName + " ad " + ad + "s"; continue; }
+      if (!ad) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
+      const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName, availAt: Date.now() + ad * 1000 };
       memSet("yd" + v, o, 4 * 3600); return o;
     } catch (e) { last = String(e && e.message || e); }
   }
   throw new Error("yt direct: " + last);
 }
+// googlevideo ab sirf bounded range (~1 MiB tak) deta hai: 1 MiB tukde, 403 pe aadha (64 KiB tak), phir naya URL (4 baar) usi byte se.
 async function ytDirectProxy(req, v) {
   let o; try { o = await ytDirect(v); } catch (e) { return J({ error: scrub(e.message) }, 502); }
-  const go = o => { const hd = ytStreamHd(o.ua); hd.range = req.headers.get("range") || "bytes=0-"; return fetch(o.url, { headers: hd }); };
-  let up = await go(o);
-  if (up.status === 403 || up.status === 410) { MEM.delete("yd" + v); try { o = await ytDirect(v); up = await go(o); } catch (e) {} }
-  if (!up.ok) return J({ error: "yt " + up.status }, 502);
-  const out = new Headers({ "content-type": o.mime, "accept-ranges": "bytes", "cache-control": "no-store", "access-control-allow-origin": "*" });
-  for (const k of ["content-length", "content-range"]) { const x = up.headers.get(k); if (x) out.set(k, x); }
-  return new Response(up.body, { status: up.status, headers: out });
+  if (!o.len) { try { const r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" } }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
+  const total = o.len; if (!total) return J({ error: "yt size unknown" }, 502);
+  let start = 0, end = total - 1, partial = false;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") || "");
+  if (m) { partial = true; if (m[1]) start = +m[1]; if (m[2]) end = Math.min(total - 1, +m[2]); if (!m[1] && m[2]) { start = Math.max(0, total - +m[2]); end = total - 1; } }
+  if (start >= total) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + total, "access-control-allow-origin": "*" } });
+  let pos = start, chunk = 1 << 20, refresh = 0;
+  const body = new ReadableStream({
+    async pull(ctl) {
+      if (pos > end) return ctl.close();
+      for (;;) {
+        const wait = (o.availAt || 0) - Date.now(); if (wait > 0) await sleep(Math.min(wait, 45000));
+        const to = Math.min(end, pos + chunk - 1);
+        let r = null; try { r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` } }); } catch (e) {}
+        if (r && (r.status === 206 || r.status === 200)) {
+          const buf = new Uint8Array(await r.arrayBuffer()); if (!buf.length) return ctl.close();
+          const part = r.status === 200 && pos > 0 ? buf.subarray(pos, to + 1) : buf; ctl.enqueue(part); pos += part.length; refresh = 0; return;
+        }
+        if (r && (r.status === 403 || r.status === 416) && chunk > 65536) { chunk = Math.max(65536, chunk >> 1); continue; }
+        if (refresh >= 4) return ctl.error(new Error("yt stream " + (r && r.status)));
+        refresh++; chunk = 1 << 20; MEM.delete("yd" + v); try { o = await ytDirect(v); } catch (e) { return ctl.error(e); }
+      }
+    }
+  });
+  const out = new Headers({ "content-type": o.mime, "accept-ranges": "bytes", "cache-control": "no-store", "access-control-allow-origin": "*", "content-length": String(end - start + 1) });
+  if (partial) out.set("content-range", `bytes ${start}-${end}/${total}`);
+  return new Response(body, { status: partial ? 206 : 200, headers: out });
 }
 async function probeDirect(v) { const t0 = Date.now(); await ytDirect(v); return { url: SITE + "api/yd?v=" + v, via: "direct", ms: Math.max(0, Date.now() - t0 - 400) }; }
 async function sources(v) {
