@@ -6331,21 +6331,6 @@ function carCommand(c) {
   const rawSyncPlayX = syncPlay;
   syncPlay = function () { const r = rawSyncPlayX.apply(this, arguments); setTimeout(carState, 200); if (karaokeOn) karaokeTick(true); return r; };
 }
-  // v2.0.7: "Request karo" — gaana na mile to admin ko request (bot me aata hai, wo audio add kar deta hai).
-  // ye block pehle IIFE ke BAHAR tha: wahan toast/post/tgMe global nahi hote aur <div id="toast"> element hi
-  // toast ban jata tha — "toast is not a function… instance of HTMLDivElement" (crash report). Andar move kiya.
-  document.addEventListener("click", async e => {
-    const b = e.target.closest("[data-songreq]"); if (!b) return;
-    e.preventDefault(); e.stopPropagation();
-    const def = b.getAttribute("data-songreq") || "";
-    const q = (prompt("Kaunsa gaana chahiye? (naam + singer)", def) || "").trim(); if (q.length < 2) return;
-    b.disabled = true; b.textContent = "Bhej rahe hain…";
-    try {
-      const r = await post("/api/songreq", { q, code: typeof tgCode === "string" ? tgCode : "", name: typeof dhunMyName === "function" ? dhunMyName() : "" });
-      if (r && r.ok) { b.textContent = "✅ Request bhej di"; toast(tgMe && tgMe.linked ? "Request gayi ✅ Add hote hi Telegram pe bata denge" : "Request gayi ✅ Admin jaldi add kar dega"); }
-      else { b.disabled = false; b.textContent = "🙏 Request karo"; toast((r && r.error) || "Request nahi gayi, dobara try karo"); }
-    } catch (x) { b.disabled = false; b.textContent = "🙏 Request karo"; toast("Request nahi gayi, internet check karo"); }
-  }, true);
 window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crashSend };
 })();
 
@@ -6593,3 +6578,17 @@ window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crash
     } catch (e) {}
   }, 500);
 })();
+
+// v2.0.1: "Request karo" — gaana na mile to admin ko request (bot me aata hai, wo audio add kar deta hai)
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-songreq]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const def = b.getAttribute("data-songreq") || "";
+  const q = (prompt("Kaunsa gaana chahiye? (naam + singer)", def) || "").trim(); if (q.length < 2) return;
+  b.disabled = true; b.textContent = "Bhej rahe hain…";
+  try {
+    const r = await post("/api/songreq", { q, code: (typeof tgCode === "string" && tgMe && tgMe.linked) ? tgCode : "", name: (typeof dhunMyName === "function" ? dhunMyName() : "") });
+    if (r && r.ok) { b.textContent = "✅ Request bhej di"; toast(tgMe && tgMe.linked ? "Request gayi ✅ Add hote hi Telegram pe bata denge" : "Request gayi ✅ Admin jaldi add kar dega"); }
+    else { b.disabled = false; b.textContent = "🙏 Request karo"; toast((r && r.error) || "Request nahi gayi, dobara try karo"); }
+  } catch (x) { b.disabled = false; b.textContent = "🙏 Request karo"; toast("Request nahi gayi, internet check karo"); }
+}, true);

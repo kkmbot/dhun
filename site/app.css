@@ -1508,11 +1508,3 @@ body.karaokeOn #mini,body.karaokeOn #tabs{display:none}
 #np .npBottom>button{flex:1 1 0;min-width:0;width:auto;max-width:52px;padding-left:0;padding-right:0}
 #np .npBottom>button svg{flex:none}
 @media (max-width:340px){#np .npBottom>button svg{width:20px;height:20px}}
-
-/* v2.0.2: "under development" chalta hua banner (upar). --st badha dete hain taaki header/sticky/toast sab apne aap neeche khisak jaye */
-body.devTick{--st:calc(env(safe-area-inset-top,0px) + 30px)}
-#devTick{position:fixed;left:0;right:0;top:0;z-index:10000;height:calc(30px + env(safe-area-inset-top,0px));box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);display:flex;align-items:center;overflow:hidden;background:linear-gradient(90deg,#2a1a5e,#4a1f5c 55%,#2a1a5e);border-bottom:.5px solid rgba(255,255,255,.16);box-shadow:0 4px 14px rgba(0,0,0,.35)}
-#devTick .dtTrack{display:flex;white-space:nowrap;animation:devTick 45s linear infinite;will-change:transform}
-#devTick span{display:inline-block;padding-right:90px;color:#fff;font-size:12.5px;font-weight:600;letter-spacing:.1px;opacity:.95}
-@keyframes devTick{to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){#devTick .dtTrack{animation:none}}

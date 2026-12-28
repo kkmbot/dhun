@@ -3,10 +3,8 @@
 const YTM = "https://music.youtube.com/youtubei/v1/";
 const YTM_CTX = { client: { clientName: "WEB_REMIX", clientVersion: "1.20250310.01.00", hl: "en", gl: "IN" } };
 const SONGS = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D", VIDEOS = "EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D";
-// v2.0.5: fallback instances env se bhi badle ja sakte hain (Coolify env me comma separated) — apna self-hosted instance ho to usi se chalao
-const envList = (k, d) => (typeof process !== "undefined" && process.env && process.env[k] ? String(process.env[k]).split(/[\s,]+/).filter(Boolean) : d);
-const INV_FIXED = envList("INV_BASES", ["https://yt.chocolatemoo53.com","https://invidious.materialio.us","https://inv.nadeko.net","https://invidious.nerdvpn.de","https://yewtu.be","https://invidious.tiekoetter.com","https://invidious.f5.si","https://invidious.ducks.party","https://inv.perditum.com","https://iv.melmac.space","https://invidious.privacyredirect.com","https://invidious.reallyaweso.me"]);
-const PIPED = envList("PIPED_BASES", ["https://pipedapi.ducks.party","https://api.piped.private.coffee","https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de","https://pipedapi.reallyaweso.me","https://pipedapi.leptons.xyz","https://pipedapi.drgns.space","https://pipedapi.nosebs.ru"]);
+const INV_FIXED = ["https://yt.chocolatemoo53.com","https://invidious.materialio.us","https://inv.nadeko.net","https://invidious.nerdvpn.de","https://yewtu.be","https://invidious.tiekoetter.com","https://invidious.f5.si","https://invidious.ducks.party","https://inv.perditum.com","https://iv.melmac.space","https://invidious.privacyredirect.com","https://invidious.reallyaweso.me"];
+const PIPED = ["https://pipedapi.ducks.party","https://api.piped.private.coffee","https://pipedapi.kavin.rocks","https://pipedapi.adminforge.de","https://pipedapi.reallyaweso.me","https://pipedapi.leptons.xyz","https://pipedapi.drgns.space","https://pipedapi.nosebs.ru"];
 const J = (o, s = 200, maxAge = 0) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": maxAge ? `public, max-age=${maxAge}` : "no-store", "access-control-allow-origin": "*" } });
 
 // Lyrics translate ("apni language me"): free keyless Google endpoints, tried in order. GET ?q=<text>&tl=<lang> -> { text, sl } | { error: 1 }
@@ -56,32 +54,9 @@ function parseListItem(it) {
   dur = dur || fixed || "";
   return { id, title, artist, album, dur: durSec(dur), thumb: big(th[th.length - 1]?.url) || `https://i.ytimg.com/vi/${id}/hqdefault.jpg` };
 }
-// v2.0.3: YouTube Music search ek hi shelf me "related" filler bhi mila deta hai (Naazni/Hoor jab "Peetal — Aashir Wajahat" dhundha) —
-// relevance se re-rank: title+artist match wale upar; kaafi sahi match mile to bilkul alag wale hata do. Kam mile to YouTube ka order as-is.
-const YT_NOISE = new Set("official video audio lyrics lyric lyrical song full hd 4k fullsong slowed reverb reversed remix cover mashup original soundtrack trending viral new latest".split(" "));
-const ytNorm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)|\[.*?\]|\{.*?\}/g, " ").replace(/[^a-z0-9\u00c0-\u024f\u0900-\u097f]+/g, " ").trim();
-const ytTok = s => ytNorm(s).split(" ").filter(w => w.length > 1 && !YT_NOISE.has(w));
-const ytHas = (set, w) => set.has(w) || [...set].some(x => w.length > 3 && x.length > 3 && (x.startsWith(w) || w.startsWith(x)));
-function ytRel(q, items, pen) { // pen(t): same score me kaun peeche (Songs tab me YouTube wale JioSaavn ke baad)
-  if (!items || items.length < 2) return items || [];
-  const parts = String(q || "").split(/\s+[—–|-]\s+|\s+by\s+/i);
-  const qt = ytTok(parts[0]), qa = ytTok(parts.slice(1).join(" "));
-  const sc = it => {
-    const t = ytTok(it.title), a = ytTok(it.artist), ta = new Set([...t, ...a]);
-    const ti = (qa.length ? qt : [...qt, ...qa]).filter(w => qa.length ? ytHas(new Set(t), w) : ytHas(ta, w)).length;
-    const ts = qt.length || qa.length ? ti / (qa.length ? qt.length : qt.length + qa.length) : 0;
-    const as = qa.length ? qa.filter(w => ytHas(ta, w)).length / qa.length : 0;
-    return (ts >= 1 ? 3 : ts >= 0.5 ? 2 : 0) + (qa.length ? (as >= 1 ? 1 : as > 0 ? 0.5 : 0) : 0);
-  };
-  const scored = items.map((it, i) => ({ it, i, s: sc(it), p: pen ? pen(it) : 0 }));
-  const strong = scored.filter(x => x.s >= 3).length, mid = scored.filter(x => x.s >= 2).length;
-  let keep = strong >= 3 ? 3 : mid >= 2 ? 2 : 0; // 3+ pakka match → sirf wahi; 2+ adhoore → kam se kam adhoore; warna YouTube ka order
-  if (qa.length >= 2 && scored.some(x => x.s >= 3.5)) keep = Math.max(keep, 3.5); // "title - artist" me artist bhi likha hai aur wahi mil gaya → sirf title wale (doosre kalakaar) chhodo
-  return scored.filter(x => x.s >= keep).sort((x, y) => y.s - x.s || x.p - y.p || x.i - y.i).map(x => x.it);
-}
 async function searchYTM(q, kind) {
   const j = await ytm("search", { query: q, params: kind === "videos" ? VIDEOS : SONGS });
-  return ytRel(q, walk(j, "musicResponsiveListItemRenderer").map(parseListItem).filter(Boolean));
+  return walk(j, "musicResponsiveListItemRenderer").map(parseListItem).filter(Boolean);
 }
 const MEM = new Map();
 const memGet = k => { const e = MEM.get(k); return e && e.exp > Date.now() ? e.v : null; };
@@ -127,10 +102,6 @@ async function probePiped(b, v) {
 const YT_CLIENTS = [ // yt-dlp ka JS-less default VISIONOS (ANDROID_VR 2026-08 se ~1 MiB pe 403, IOS ko PO token chahiye)
   { c: { clientName: "VISIONOS", clientVersion: "1.02", deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15" },
   { c: { clientName: "VISIONOS", clientVersion: "0.1", deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "1.3.21O771" }, n: 101, ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" },
-  // v2.0.2: yt-dlp (2026-12) ka pehla default 'tv_samsung' — PO token nahi maangta; direct URL wale formats hi use hote hain
-  { c: { clientName: "TVHTML5", clientVersion: "5.20260707", deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0" }, n: 7, ua: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1" },
-  // v2.0.3: sirf login cookies ke saath (server/ytcookies.mjs) — yt-dlp ke authed default 'tv_downgraded' jaisa
-  { c: { clientName: "TVHTML5", clientVersion: "5.20260707" }, n: 7, ua: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version", login: true },
 ];
 const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
   let w = 0; const dur = r => r ? (r.skipOffsetMilliseconds != null ? Math.ceil(+r.skipOffsetMilliseconds / 1000) : +((/(?:^|&)length_seconds=(\d+)/.exec(r.playerVars || "") || [])[1] || 0)) : 0;
@@ -138,18 +109,13 @@ const ytAdWait = j => { // pre-roll ad (yt-dlp _get_available_at_timestamp)
   for (const a of j.adSlots || []) { const r = a && a.adSlotRenderer; if (r && r.adSlotMetadata && r.adSlotMetadata.triggerEvent === "SLOT_TRIGGER_EVENT_BEFORE_CONTENT") for (const x of walk(r.fulfillmentContent || {}, "instreamVideoAdRenderer")) w += dur(x); }
   return w;
 };
-const yfetch = (...a) => (globalThis.__dhunYfetch || fetch)(...a); // v2.0.2: YouTube-only fetch (server par WARP tunnel, fail-safe)
 const ytStreamHd = ua => ({ "user-agent": ua, accept: "*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.youtube.com/", origin: "https://www.youtube.com" });
 async function ytDirect(v) {
   const hit = memGet("yd" + v); if (hit) return hit;
   let last = "";
-  const yAuth = typeof globalThis.__dhunYtAuth === "function" ? globalThis.__dhunYtAuth : null; // v2.0.3: cookies (server) ho to
-  const clients = yAuth ? [YT_CLIENTS.find(k => k.login), ...YT_CLIENTS.filter(k => !k.login)].filter(Boolean) : YT_CLIENTS.filter(k => !k.login);
-  for (const k of clients) {
-    const origin = "https://music.youtube.com", auth = k.login && yAuth ? yAuth(origin) : null;
-    if (k.login && !auth) continue;
+  for (const k of YT_CLIENTS) {
     try {
-      const r = await yfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": origin, referer: origin + "/", ...(auth || {}) }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }), signal: AbortSignal.timeout(9000) }, 9000);
+      const r = await tfetch("https://music.youtube.com/youtubei/v1/player?prettyPrint=false", { method: "POST", headers: { "content-type": "application/json", "user-agent": k.ua, "x-youtube-client-name": String(k.n), "x-youtube-client-version": k.c.clientVersion, "x-goog-api-format-version": "1", "x-origin": "https://music.youtube.com", referer: "https://music.youtube.com/" }, body: JSON.stringify({ context: { client: { ...k.c, userAgent: k.ua, hl: "en", gl: "IN" } }, videoId: v, contentCheckOk: true, racyCheckOk: true }) }, 7000);
       const j = await r.json(); const st = (j.playabilityStatus || {}).status;
       if (st !== "OK") { last = st + " " + ((j.playabilityStatus || {}).reason || ""); continue; }
       const af = ((j.streamingData || {}).adaptiveFormats || []).filter(f => f.url && /^audio\//.test(f.mimeType || "") && !f.isDrc && !/drc/.test(f.xtags || ""));
@@ -157,7 +123,7 @@ async function ytDirect(v) {
       af.sort((a, b) => ((/mp4/.test(b.mimeType) ? 1 : 0) - (/mp4/.test(a.mimeType) ? 1 : 0)) || ((b.bitrate || 0) - (a.bitrate || 0))); // m4a pehle (Safari/iPhone bhi chalata hai)
       const f = af[0]; const ad = ytAdWait(j);
       if (ad > 45) { last = k.c.clientName + " ad " + ad + "s"; continue; }
-      if (!ad) { const chk = await yfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" }, signal: AbortSignal.timeout(6000) }).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
+      if (!ad) { const chk = await tfetch(f.url, { headers: { ...ytStreamHd(k.ua), range: "bytes=0-1" } }, 5000).catch(() => null); if (!chk || !(chk.status === 200 || chk.status === 206)) { last = k.c.clientName + " stream refused"; continue; } try { chk.body && chk.body.cancel(); } catch (e) {} }
       const o = { url: f.url, ua: k.ua, mime: (f.mimeType || "audio/mp4").split(";")[0], len: +f.contentLength || 0, client: k.c.clientName, availAt: Date.now() + ad * 1000 };
       memSet("yd" + v, o, 4 * 3600); return o;
     } catch (e) { last = String(e && e.message || e); }
@@ -167,7 +133,7 @@ async function ytDirect(v) {
 // googlevideo ab sirf bounded range (~1 MiB tak) deta hai: 1 MiB tukde, 403 pe aadha (64 KiB tak), phir naya URL (4 baar) usi byte se.
 async function ytDirectProxy(req, v) {
   let o; try { o = await ytDirect(v); } catch (e) { return J({ error: scrub(e.message) }, 502); }
-  if (!o.len) { try { const r = await yfetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" }, signal: AbortSignal.timeout(8000) }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
+  if (!o.len) { try { const r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: "bytes=0-1" } }); const cr = r.headers.get("content-range") || ""; o.len = +(cr.split("/")[1] || 0) || 0; try { r.body && r.body.cancel(); } catch (e) {} } catch (e) {} }
   const total = o.len; if (!total) return J({ error: "yt size unknown" }, 502);
   let start = 0, end = total - 1, partial = false;
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") || "");
@@ -180,7 +146,7 @@ async function ytDirectProxy(req, v) {
       for (;;) {
         const wait = (o.availAt || 0) - Date.now(); if (wait > 0) await sleep(Math.min(wait, 45000));
         const to = Math.min(end, pos + chunk - 1);
-        let r = null; try { r = await yfetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` }, signal: AbortSignal.timeout(15000) }); } catch (e) {}
+        let r = null; try { r = await fetch(o.url, { headers: { ...ytStreamHd(o.ua), range: `bytes=${pos}-${to}` } }); } catch (e) {}
         if (r && (r.status === 206 || r.status === 200)) {
           const buf = new Uint8Array(await r.arrayBuffer()); if (!buf.length) return ctl.close();
           const part = r.status === 200 && pos > 0 ? buf.subarray(pos, to + 1) : buf; ctl.enqueue(part); pos += part.length; refresh = 0; return;
@@ -2347,9 +2313,7 @@ export default {
           if (yt.length) items = [...items, ...yt];
         } catch (e) {} }
         if (kind === "songs") { try { const cs = await csSearch(await db(env), q); if (cs.length) { const seen = new Set(cs.map(x => (x.title + "|" + x.artist).toLowerCase())); items = [...cs, ...items.filter(x => !seen.has((x.title + "|" + x.artist).toLowerCase()))]; } } catch (e) {} }
-        // v2.0.4: JioSaavn bhi fuzzy hai ("Peetal" pe "petal — Ariana Grande") — merged list relevance se; same score me YouTube wale peeche (JioSaavn wahi se chalega)
-        if (kind === "songs") items = ytRel(q, items, t => t.src === "yt" ? 1 : 0);
-        if (!items.length) { via = "youtube"; try { items = await searchYTM(q, kind); } catch (e) {} if (!items.length) { try { items = ytRel(q, await searchFallback(q)); } catch (e) {} } items = items.map(x => ({ ...x, src: "yt" })); }
+        if (!items.length) { via = "youtube"; try { items = await searchYTM(q, kind); } catch (e) {} if (!items.length) { try { items = await searchFallback(q); } catch (e) {} } items = items.map(x => ({ ...x, src: "yt" })); }
         return J(fix && via === "saavn" ? { items, via, fix } : { items, via }, 200, items.length ? 600 : 0);
       }
       if (p === "/api/match") { // best JioSaavn track for a title (old YouTube library entries, YT-only results)
@@ -2358,7 +2322,7 @@ export default {
       }
       if (p === "/api/song") { let t = null; try { t = await svSong(id); } catch (e) {} return J({ track: t }); }
       if (p === "/api/yt") { // last resort: find a YouTube id for a song
-        let items = []; try { items = await searchYTM(q, "songs"); } catch (e) {} if (!items.length) { try { items = ytRel(q, await searchFallback(q)); } catch (e) {} }
+        let items = []; try { items = await searchYTM(q, "songs"); } catch (e) {} if (!items.length) { try { items = await searchFallback(q); } catch (e) {} }
         return J({ id: items[0]?.id || null }, 200, items.length ? 3600 : 0);
       }
       if (p === "/api/suggest") { try { return J({ items: await svSuggest(q) }, 200, 3600); } catch (e) { try { return J({ items: await suggest(q) }, 200, 3600); } catch (e2) { return J({ items: [] }); } } }
@@ -2394,9 +2358,6 @@ export default {
         return J(out, 200, fcache);
       }
       if (p === "/api/songreq") return songReq(env, req);
-      if (p === "/api/ytstatus") { // v2.0.3: YouTube direct ka status (tunnel/cookies on hai ya nahi) — admin check ke liye, koi secret nahi
-        return J({ tunnel: !!(typeof process !== "undefined" && process.env && process.env.YT_SOCKS), tunnelReason: (typeof process !== "undefined" && process.env && process.env.YT_WARP_ERR) || "", cookies: typeof globalThis.__dhunYtAuth === "function", clients: YT_CLIENTS.length, t: Date.now() }, 200, 0);
-      }
       if (p === "/api/yd") { if (!/^[\w-]{11}$/.test(v)) return J({ error: "bad id" }, 400); return ytDirectProxy(req, v); }
       if (p === "/api/cs/stream" || p === "/api/cs/thumb") return csStream(env, req, u.searchParams.get("id") || "", p === "/api/cs/thumb");
       if (p === "/api/sources") {
