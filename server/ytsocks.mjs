@@ -10,12 +10,12 @@ import tls from "node:tls";
 import https from "node:https";
 import { Readable } from "node:stream";
 
-const ADDR = process.env.YT_SOCKS || "";
+const addr = () => process.env.YT_SOCKS || ""; // yt-warp.mjs runtime par set karta hai (start ke baad bhi)
 let bad = 0, badUntil = 0;
 
 function socksConnect(host, port, timeout) {
   return new Promise((res, rej) => {
-    const [h, p] = ADDR.split(":");
+    const [h, p] = addr().split(":");
     const s = net.connect({ host: h, port: Number(p) || 1080 });
     const t = setTimeout(() => { s.destroy(); rej(new Error("socks timeout")); }, timeout);
     let step = 0;
@@ -64,9 +64,9 @@ function viaSocks(url, opt = {}) {
 /** fetch-compatible, sirf YouTube hosts ke liye. */
 export async function yfetch(url, opt = {}) {
   const u = new URL(url);
-  if (!ADDR || !/(^|\.)(youtube\.com|youtubei\.com|googlevideo\.com|ytimg\.com)$/.test(u.hostname)) return fetch(url, opt);
+  if (!addr() || !/(^|\.)(youtube\.com|youtubei\.com|googlevideo\.com|ytimg\.com)$/.test(u.hostname)) return fetch(url, opt);
   if (bad >= 3 && Date.now() < badUntil) return fetch(url, opt);
   try { const r = await viaSocks(u, opt); bad = 0; return r; } catch (e) { if (++bad >= 3) { badUntil = Date.now() + 10 * 60_000; console.warn("[yt-socks] proxy lagatar fail — 10 min direct", e.message); } throw e; }
 }
 
-if (ADDR) { globalThis.__dhunYfetch = yfetch; console.log("[yt-socks] YouTube requests via SOCKS5 " + ADDR); }
+export const setYTsocks = a => { if (a) { process.env.YT_SOCKS = a; console.log("[yt-socks] YouTube requests via SOCKS5 " + a); } };

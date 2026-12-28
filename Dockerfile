@@ -13,4 +13,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 COPY site ./site
 COPY server ./server
 EXPOSE 3000
-CMD ["sh", "server/start.sh"]
+CMD ["node", "server/index.mjs"]

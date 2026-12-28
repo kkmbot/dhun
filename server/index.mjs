@@ -9,6 +9,7 @@ import { webcrypto } from "node:crypto";
 import { openD1 } from "./d1.mjs";
 import worker from "../site/_worker.js";
 import "./ytsocks.mjs"; // v2.0.2: YT_SOCKS set ho to YouTube requests WARP tunnel se (fail-safe)
+import "./yt-warp.mjs"; // v2.0.6: WARP tunnel ko Node se hi start (Coolify Start Command override ho to bhi chalega)
 import "./ytcookies.mjs"; // v2.0.3: optional YouTube login cookies (datacenter IP par bot-check na aaye)
 
 // --- tiny Workers shims (worker code is fully self-contained) -----------------
