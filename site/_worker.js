@@ -60,7 +60,7 @@ const YT_NOISE = new Set("official video audio lyrics lyric lyrical song full hd
 const ytNorm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)|\[.*?\]|\{.*?\}/g, " ").replace(/[^a-z0-9\u00c0-\u024f\u0900-\u097f]+/g, " ").trim();
 const ytTok = s => ytNorm(s).split(" ").filter(w => w.length > 1 && !YT_NOISE.has(w));
 const ytHas = (set, w) => set.has(w) || [...set].some(x => w.length > 3 && x.length > 3 && (x.startsWith(w) || w.startsWith(x)));
-function ytRel(q, items) {
+function ytRel(q, items, pen) { // pen(t): same score me kaun peeche (Songs tab me YouTube wale JioSaavn ke baad)
   if (!items || items.length < 2) return items || [];
   const parts = String(q || "").split(/\s+[—–|-]\s+|\s+by\s+/i);
   const qt = ytTok(parts[0]), qa = ytTok(parts.slice(1).join(" "));
@@ -71,10 +71,11 @@ function ytRel(q, items) {
     const as = qa.length ? qa.filter(w => ytHas(ta, w)).length / qa.length : 0;
     return (ts >= 1 ? 3 : ts >= 0.5 ? 2 : 0) + (qa.length ? (as >= 1 ? 1 : as > 0 ? 0.5 : 0) : 0);
   };
-  const scored = items.map((it, i) => ({ it, i, s: sc(it) }));
+  const scored = items.map((it, i) => ({ it, i, s: sc(it), p: pen ? pen(it) : 0 }));
   const strong = scored.filter(x => x.s >= 3).length, mid = scored.filter(x => x.s >= 2).length;
-  const keep = strong >= 3 ? 3 : mid >= 2 ? 2 : 0; // 3+ pakka match → sirf wahi; 2+ adhoore → kam se kam adhoore; warna YouTube ka order
-  return scored.filter(x => x.s >= keep).sort((x, y) => y.s - x.s || x.i - y.i).map(x => x.it);
+  let keep = strong >= 3 ? 3 : mid >= 2 ? 2 : 0; // 3+ pakka match → sirf wahi; 2+ adhoore → kam se kam adhoore; warna YouTube ka order
+  if (qa.length >= 2 && scored.some(x => x.s >= 3.5)) keep = Math.max(keep, 3.5); // "title - artist" me artist bhi likha hai aur wahi mil gaya → sirf title wale (doosre kalakaar) chhodo
+  return scored.filter(x => x.s >= keep).sort((x, y) => y.s - x.s || x.p - y.p || x.i - y.i).map(x => x.it);
 }
 async function searchYTM(q, kind) {
   const j = await ytm("search", { query: q, params: kind === "videos" ? VIDEOS : SONGS });
@@ -2344,6 +2345,8 @@ export default {
           if (yt.length) items = [...items, ...yt];
         } catch (e) {} }
         if (kind === "songs") { try { const cs = await csSearch(await db(env), q); if (cs.length) { const seen = new Set(cs.map(x => (x.title + "|" + x.artist).toLowerCase())); items = [...cs, ...items.filter(x => !seen.has((x.title + "|" + x.artist).toLowerCase()))]; } } catch (e) {} }
+        // v2.0.4: JioSaavn bhi fuzzy hai ("Peetal" pe "petal — Ariana Grande") — merged list relevance se; same score me YouTube wale peeche (JioSaavn wahi se chalega)
+        if (kind === "songs") items = ytRel(q, items, t => t.src === "yt" ? 1 : 0);
         if (!items.length) { via = "youtube"; try { items = await searchYTM(q, kind); } catch (e) {} if (!items.length) { try { items = ytRel(q, await searchFallback(q)); } catch (e) {} } items = items.map(x => ({ ...x, src: "yt" })); }
         return J(fix && via === "saavn" ? { items, via, fix } : { items, via }, 200, items.length ? 600 : 0);
       }
