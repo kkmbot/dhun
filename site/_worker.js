@@ -2272,7 +2272,15 @@ export default {
         if (!q) return J({ items: [] });
         const kind = u.searchParams.get("kind") || "songs";
         let items = [], via = "saavn";
+        // v2.0.1: YouTube Music bhi hamesha (YouTube.js jaisa InnerTube WEB_REMIX search) — JioSaavn ke baad jo gaane wahan nahi hain wo YT Music se
+        const ytP = kind === "songs" ? Promise.race([searchYTM(q, "songs").catch(() => []), new Promise(r => setTimeout(() => r([]), 3500))]) : Promise.resolve([]);
         let fix = ""; if (kind !== "videos") { try { const r = await svSearchFix(q); items = r.items; fix = r.fix; } catch (e) {} }
+        if (kind === "songs") { try {
+          const nk = x => String(x || "").toLowerCase().replace(/\(.*?\)|\[.*?\]|official|video|audio|lyrics?|full song/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, "");
+          const have = new Set(items.map(x => nk(x.title)));
+          const yt = ((await ytP) || []).filter(x => x && x.id && !have.has(nk(x.title))).slice(0, 10).map(x => ({ ...x, src: "yt" }));
+          if (yt.length) items = [...items, ...yt];
+        } catch (e) {} }
         if (kind === "songs") { try { const cs = await csSearch(await db(env), q); if (cs.length) { const seen = new Set(cs.map(x => (x.title + "|" + x.artist).toLowerCase())); items = [...cs, ...items.filter(x => !seen.has((x.title + "|" + x.artist).toLowerCase()))]; } } catch (e) {} }
         if (!items.length) { via = "youtube"; try { items = await searchYTM(q, kind); } catch (e) {} if (!items.length) { try { items = await searchFallback(q); } catch (e) {} } items = items.map(x => ({ ...x, src: "yt" })); }
         return J(fix && via === "saavn" ? { items, via, fix } : { items, via }, 200, items.length ? 600 : 0);
