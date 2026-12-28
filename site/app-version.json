@@ -2,7 +2,7 @@
   "versionCode": 81,
   "versionName": "2.0.1",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "Update ab app ke andar hi install hoga — permission khud maangega. Notification permission + background play crash fix 🛠️",
+  "notes": "YouTube wale gaane ab seedha phone se chalenge — play/pause/background sab smooth 🎧 Aur naye gaane add hue 🎶",
   "force": false,
   "bytes": 6536143
 }
