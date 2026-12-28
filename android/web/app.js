@@ -5621,13 +5621,22 @@ if (window.DHUN_NATIVE) { // v2.0.1: pehli baar app khulte hi notification permi
     const r = await ex.notifyPerm(false).catch(() => null); if (!r || r.granted) { store.set("notifAsked", 1); return; }
     store.set("notifAsked", 1); await ex.notifyPerm(true).catch(() => {}); } catch (e) {} }, 3500);
 }
-if (window.DHUN_NATIVE) { // app khulte hi din me 1 baar auto-check (naya version ho to popup, "Baad me" wala version fir nahi dikhata)
-  setTimeout(async () => {
-    try { if (Date.now() - (store.get("updAutoAt") || 0) < 86400e3) return; store.set("updAutoAt", Date.now());
-      const v = await api("/api/app-version"); if (!v || !v.versionCode) return;
-      if (v.versionCode > Math.max(DHUN_VER.code, await nativeCode()) && store.get("updSeen") !== v.versionCode) showUpdOv(v);
-    } catch (e) {}
-  }, 9000);
+if (window.DHUN_NATIVE) { // v2.0.1: app khulte hi + wapas aane par auto-check (30 min me 1 baar). Naya version ho to popup khud aata hai,
+  // "Check for update" dabane ki zaroorat nahi. "Baad me" = us version ke liye 6 ghante chup.
+  let updBusy = false;
+  const autoUpd = async () => {
+    if (updBusy || document.getElementById("updOv") || document.hidden) return;
+    if (Date.now() - (store.get("updAutoAt") || 0) < 30 * 60e3) return;
+    updBusy = true;
+    try { const v = await api("/api/app-version"); if (!v || !v.versionCode) return; store.set("updAutoAt", Date.now());
+      const sn = store.get("updSnooze") || {};
+      if (v.versionCode > Math.max(DHUN_VER.code, await nativeCode()) && store.get("updSeen") !== v.versionCode && !(sn.v === v.versionCode && Date.now() - sn.at < 6 * 3600e3)) {
+        showUpdOv(v); const later = document.querySelector("#updOv .updLater"); if (later) later.addEventListener("click", () => store.set("updSnooze", { v: v.versionCode, at: Date.now() }));
+      }
+    } catch (e) {} finally { updBusy = false; }
+  };
+  setTimeout(autoUpd, 3000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(autoUpd, 1500); });
 }
 
 // ===== v2.1: "Songs for <naam>" — taste-based personal mix tile (home top, iPhone pe bhi) =====
