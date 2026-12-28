@@ -5561,22 +5561,45 @@ function showUpdOv(v) {
   ov.querySelector(".updGo").onclick = () => updGo(v, ov, bye);
 }
 async function updGo(v, ov, bye) { // app: APK app ke andar hi download (% ke saath) -> system installer; web: seedha link
-  const btn = ov.querySelector(".updGo"), fill = ov.querySelector(".updBar i");
+  const btn = ov.querySelector(".updGo"), fill = ov.querySelector(".updBar i"), sm = ov.querySelector(".updCard small");
   const url = (window.DHUN_API || location.origin) + "/dhun.apk";
-  if (!window.DHUN_NATIVE || !window.DhunNative.update) { window.open(url, "_blank"); bye(); return; }
+  const U = window.DhunNative && window.DhunNative.update;
+  if (!window.DHUN_NATIVE || !U) { window.open(url, "_blank"); bye(); return; }
+  // v2.0.1: pehle "Install unknown apps" permission — app khud maangta hai, allow karke wapas aate hi update khud chalta hai
+  const ok = await U.canInstall().then(r => !!(r && r.allowed)).catch(() => true);
+  if (!ok) {
+    if (sm) sm.textContent = "Update install karne ke liye Dhun ko \"Install unknown apps\" permission chahiye. Allow karke wapas aao, update khud shuru ho jayega.";
+    btn.textContent = "Permission do";
+    btn.onclick = () => {
+      const back = async () => { if (document.visibilityState !== "visible") return; document.removeEventListener("visibilitychange", back);
+        const ok2 = await U.canInstall().then(r => !!(r && r.allowed)).catch(() => false);
+        btn.onclick = () => updGo(v, ov, bye);
+        if (ok2) updGo(v, ov, bye); else { btn.textContent = "Permission do"; toast("Permission abhi bhi off hai — Dhun ke liye Allow karo"); btn.onclick = () => updGo(v, ov, bye); } };
+      document.addEventListener("visibilitychange", back);
+      U.openSettings().catch(() => {});
+    };
+    return;
+  }
+  btn.onclick = () => updGo(v, ov, bye);
   btn.disabled = true; btn.textContent = "Download ho raha hai… 0%";
   try {
-    const path = await window.DhunNative.update.download(url, pct => { btn.textContent = "Download ho raha hai… " + pct + "%"; if (fill) fill.style.width = pct + "%"; });
+    const path = await U.download(url, pct => { btn.textContent = "Download ho raha hai… " + pct + "%"; if (fill) fill.style.width = pct + "%"; });
     btn.textContent = "Install ho raha hai…"; store.set("updSeen", v.versionCode);
-    await window.DhunNative.update.install(path);
+    await U.install(path);
     btn.disabled = false; btn.textContent = "Update karo"; bye(); toast("Install karne ke liye allow karo ✅");
   } catch (err) {
     btn.disabled = false; btn.textContent = "Update karo";
-    const code = String((err && err.message) || "");
-    if (/NOT_ALLOWED/.test(code)) { toast("Pehle Install unknown apps allow karo, phir Update karo"); window.DhunNative.update.openSettings(); }
+    const code = String((err && (err.code || err.message)) || "") + " " + String((err && err.message) || "");
+    if (/NOT_ALLOWED/.test(code)) { toast("Pehle Install unknown apps allow karo, phir Update karo"); U.openSettings().catch(() => {}); }
     else if (/NOT_NEWER/.test(code)) { store.set("updSeen", v.versionCode); bye(); toast("Ye version pehle se installed hai ✅"); }
-    else toast("Download nahi hua — internet check karke dobara try karo");
+    else if (/download|timeout|Unable to resolve|BAD_URL/i.test(code) && !/BAD_FILE|BAD_SIGNATURE|install/i.test(code)) toast("Download nahi hua — internet check karke dobara try karo");
+    else { toast("App ke andar install nahi hua (" + code.trim().slice(0, 60) + ") — browser se install khul raha hai"); setTimeout(() => window.open(url, "_blank"), 1200); }
   }
+}
+if (window.DHUN_NATIVE) { // v2.0.1: pehli baar app khulte hi notification permission maango (Android 13+) — playback/notification ke liye
+  setTimeout(async () => { try { if (store.get("notifAsked")) return; const ex = window.DhunNative && window.DhunNative.extras; if (!ex) return;
+    const r = await ex.notifyPerm(false).catch(() => null); if (!r || r.granted) { store.set("notifAsked", 1); return; }
+    store.set("notifAsked", 1); await ex.notifyPerm(true).catch(() => {}); } catch (e) {} }, 3500);
 }
 if (window.DHUN_NATIVE) { // app khulte hi din me 1 baar auto-check (naya version ho to popup, "Baad me" wala version fir nahi dikhata)
   setTimeout(async () => {

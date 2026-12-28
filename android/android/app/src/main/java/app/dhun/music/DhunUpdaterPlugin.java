@@ -56,7 +56,12 @@ public class DhunUpdaterPlugin extends Plugin {
                 i = new Intent(Settings.ACTION_SECURITY_SETTINGS);
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(i);
+            try { getContext().startActivity(i); }
+            catch (Exception e1) { // kuch phones (Moto etc.) pe direct screen nahi khulti -> app info page
+                Intent d = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+                d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(d);
+            }
             call.resolve();
         } catch (Exception e) {
             call.reject("settings: " + e.getMessage());
