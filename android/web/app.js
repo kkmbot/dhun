@@ -151,8 +151,8 @@ function renderSearch() {
     body = `<div class="seg"><button data-kind="songs" class="${s.kind === "songs" ? "on" : ""}">Songs</button><button data-kind="videos" class="${s.kind === "videos" ? "on" : ""}">YouTube</button></div>`;
     if (s.loading) body += `<div class="spin"></div>`;
     else if (s.error) body += `<div class="empty">Couldn't search right now (${esc(s.error)}).<br>Check your connection and try again.</div>`;
-    else if (!s.items.length) body += `<div class="empty">No results for “${esc(s.q)}”.${s.kind === "songs" ? `<br><a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a>` : ""}</div>`;
-    else { bindList("search", s.items); body += s.items.map((t, i) => rowHTML(t, i, "search")).join(""); if (s.kind === "songs") body += `<div class="empty" style="padding:18px 16px 28px">Not the version you wanted? <a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a></div>`; }
+    else if (!s.items.length) body += `<div class="empty">No results for “${esc(s.q)}”.${s.kind === "songs" ? `<br><a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a>` : ""}<div class="reqBox" style="margin:14px auto 0;text-align:center"><small style="opacity:.7">Gaana nahi mila? Admin add kar dega 🙏</small><br><button class="podPill" data-songreq="${esc(s.q)}" style="margin-top:8px">🙏 Request karo</button></div></div>`;
+    else { bindList("search", s.items); body += s.items.map((t, i) => rowHTML(t, i, "search")).join(""); if (s.kind === "songs") body += `<div class="empty" style="padding:18px 16px 28px">Not the version you wanted? <a data-kind="videos" style="color:var(--accent,#7c4dff)">Search YouTube instead</a><div class="reqBox" style="margin:14px auto 0;text-align:center"><small style="opacity:.7">Gaana nahi mila? Admin add kar dega 🙏</small><br><button class="podPill" data-songreq="${esc(s.q)}" style="margin-top:8px">🙏 Request karo</button></div></div>`; }
   } else {
     if (searches.length) body += `<h2>Recent Searches <a data-act="clearSearches">Clear</a></h2><div class="sugg">${searches.slice(0, 6).map(x => `<button data-sq="${esc(x)}">${ICON.clock}${esc(x)}</button>`).join("")}</div>`;
     body += `<h2>Browse</h2><div class="chips">${CHIPS.map(([n, g]) => `<button class="chip" data-sq="${esc(n === "Old is Gold" ? "old hindi songs" : n + " songs")}" style="background:linear-gradient(135deg,${g})">${esc(n)}</button>`).join("")}</div>`;
@@ -6570,3 +6570,17 @@ window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crash
     } catch (e) {}
   }, 500);
 })();
+
+// v2.0.1: "Request karo" — gaana na mile to admin ko request (bot me aata hai, wo audio add kar deta hai)
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-songreq]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const def = b.getAttribute("data-songreq") || "";
+  const q = (prompt("Kaunsa gaana chahiye? (naam + singer)", def) || "").trim(); if (q.length < 2) return;
+  b.disabled = true; b.textContent = "Bhej rahe hain…";
+  try {
+    const r = await post("/api/songreq", { q, code: (typeof tgCode === "string" && tgMe && tgMe.linked) ? tgCode : "", name: (typeof dhunMyName === "function" ? dhunMyName() : "") });
+    if (r && r.ok) { b.textContent = "✅ Request bhej di"; toast(tgMe && tgMe.linked ? "Request gayi ✅ Add hote hi Telegram pe bata denge" : "Request gayi ✅ Admin jaldi add kar dega"); }
+    else { b.disabled = false; b.textContent = "🙏 Request karo"; toast((r && r.error) || "Request nahi gayi, dobara try karo"); }
+  } catch (x) { b.disabled = false; b.textContent = "🙏 Request karo"; toast("Request nahi gayi, internet check karo"); }
+}, true);
