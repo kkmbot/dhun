@@ -17,19 +17,33 @@ public class DhunMediaService extends Service {
     public static final String AC_STOP = "app.dhun.music.STOP_BG";
     private static final int NID = 4711;
 
-    public static void start(Context c, String title, String artist) {
+    // v77 crash fix: startForegroundService() ke turant baad stopService() (play->pause jaldi) se
+    // "did not then call Service.startForeground()" crash aata tha. Ab: pending start ho to stop ko
+    // onStartCommand tak rok ke rakhte hain — wahan pehle startForeground(), fir turant band.
+    private static volatile boolean pending = false, running = false, stopAsked = false;
+
+    public static synchronized void start(Context c, String title, String artist) {
         Intent i = new Intent(c, DhunMediaService.class);
         i.putExtra("title", title == null ? "Dhun" : title);
         i.putExtra("artist", artist == null ? "" : artist);
-        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+        stopAsked = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+            if (!running) pending = true;
+        } catch (Exception e) { /* Android 12+: background se FGS start allowed nahi — crash na ho */ }
     }
 
-    public static void stop(Context c) { c.stopService(new Intent(c, DhunMediaService.class)); }
+    public static synchronized void stop(Context c) {
+        if (pending && !running) { stopAsked = true; return; } // onStartCommand khud band karega
+        stopAsked = false;
+        try { c.stopService(new Intent(c, DhunMediaService.class)); } catch (Exception e) {}
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
+    @Override public void onDestroy() { synchronized (DhunMediaService.class) { running = false; pending = false; } super.onDestroy(); }
+
     @Override public int onStartCommand(Intent in, int flags, int id) {
-        if (in != null && AC_STOP.equals(in.getAction())) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
         createCh(this);
         String title = in == null ? "Dhun" : (in.getStringExtra("title") == null ? "Dhun" : in.getStringExtra("title"));
         String artist = in == null ? "" : (in.getStringExtra("artist") == null ? "" : in.getStringExtra("artist"));
@@ -42,8 +56,15 @@ public class DhunMediaService extends Service {
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build();
-        startForeground(NID, n);
-        return START_STICKY;
+        // startForeground() hamesha pehle — chahe stop hi kyun na karna ho (warna system crash karta hai)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            else startForeground(NID, n);
+        } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
+        boolean stopNow;
+        synchronized (DhunMediaService.class) { pending = false; running = true; stopNow = stopAsked; stopAsked = false; }
+        if (stopNow || in == null || AC_STOP.equals(in.getAction())) { stopForeground(true); stopSelf(); return START_NOT_STICKY; }
+        return START_NOT_STICKY;
     }
 
     static void createCh(Context c) {
