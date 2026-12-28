@@ -435,6 +435,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && tg
 function download(t, quiet) {
   if (!t) return;
   if (isYT(t)) { if (!quiet) toast("This one is from YouTube, it can't be downloaded"); return; }
+  if (t.src === "cs") { if (!quiet) toast("Ye gaana Dhun pe hi hai, download nahi hota"); return; }
   if (!tgMe.linked) { if (!tgPending.some(x => x.id === t.id)) tgPending.push(t); if (!quiet) tgConnectSheet(); return; }
   if (isDl(t.id)) { if (!quiet) toast("Already in your Telegram ✓"); return; }
   if (dlJobs.has(t.id)) return;
@@ -719,12 +720,28 @@ async function ytFallback(t, my, startAt, autoplay) {
   let ytid = isYT(t) || isLegacy(t) ? t.id : (t.ytid || "");
   if (!ytid) { try { ytid = (await api("/api/yt?q=" + encodeURIComponent(`${t.title} ${t.artist}`))).id; } catch (e) {} if (my !== loadToken) return; if (ytid) t.ytid = ytid; }
   if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  // v2.0.1 (Metrolist jaisa): Android app me phone khud YouTube se direct audio nikalta hai (DhunYt native) — normal <audio>,
+  // to play/pause/seek/background sab sahi; iframe player sirf sabse aakhri raasta.
+  const ytn = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DhunYt;
+  if (ytn && !/forceyt=1/.test(location.search) && !t.ytnBad) {
+    let ok = false; try { ok = !!(await ytn.resolve({ id: ytid })).ok; } catch (e) {}
+    if (my !== loadToken) return;
+    if (ok) {
+      const nu = "https://dhunyt.local/a?id=" + ytid;
+      audio.onerror = () => { if (my === loadToken) { t.ytnBad = 1; ytFallback(t, my, startAt, autoplay); } };
+      audio.onplaying = () => { if (my === loadToken) { clearTimeout(stallTimer); status(""); prepNext(); syncQ(); } };
+      audio.src = nu; syncQ(nu);
+      if (startAt) { const s0 = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s0; } catch (e) {} }, { once: true }); }
+      if (autoplay) { audio.play().catch(() => {}); stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) { t.ytnBad = 1; ytFallback(t, my, startAt, autoplay); } }, 12000); } else audio.load();
+      return;
+    }
+  }
   let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {}
   if (my !== loadToken) return;
   if (srcs.length && !/forceyt=1/.test(location.search)) {
     audio.onerror = () => { if (my === loadToken) playYT({ ...t, id: ytid }, my, startAt, autoplay); };
     audio.onplaying = () => { if (my === loadToken) { clearTimeout(stallTimer); status(""); prepNext(); } };
-    audio.src = eqRouted ? "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; syncQ();
+    audio.src = eqRouted && srcs[0].via !== "direct" ? "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; syncQ();
     if (autoplay) { audio.play().catch(() => {}); stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) playYT({ ...t, id: ytid }, my, startAt, autoplay); }, 9000); }
     return;
   }
@@ -738,7 +755,7 @@ async function playYT(t, my, startAt, autoplay) {
   await loadYTApi(); if (my !== loadToken) return;
   $("#yt").classList.add("on");
   const vars = { autoplay: autoplay ? 1 : 0, playsinline: 1, controls: 1, start: Math.floor(startAt || 0), rel: 0, modestbranding: 1 };
-  const onState = e => { if (my !== loadToken) return; if (e.data === 0) next(true); syncPlay(); };
+  const onState = e => { if (my !== loadToken) return; if (e.data === 0) return next(true); if (e.data === 1) userPaused = false; else if (e.data === 2) userPaused = true; syncPlay(); };
   if (ytPlayer && ytReady) { ytPlayer.loadVideoById({ videoId: t.id, startSeconds: startAt || 0 }); if (!autoplay) ytPlayer.pauseVideo(); }
   else {
     $("#yt").innerHTML = '<div id="ytp"></div>';
@@ -750,7 +767,8 @@ async function playYT(t, my, startAt, autoplay) {
 function stopYT() { clearInterval(ytTimer); if (ytPlayer && ytReady) { try { ytPlayer.stopVideo(); } catch (e) {} } $("#yt").classList.remove("on"); }
 
 const P = {
-  playing() { return mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) : !audio.paused; },
+  playing() { if (mode === "yt") { if (!(ytPlayer && ytReady && ytPlayer.getPlayerState)) return !userPaused; const s = ytPlayer.getPlayerState(); return s === 1 || s === 3 || (s === -1 && !userPaused); } return !audio.paused; }, // v2.0.1: buffering (3) ko paused samajh ke dobara play hota tha
+
   time() { return mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0) : audio.currentTime; },
   dur() { const t = queue[qi]; const d = mode === "yt" ? (ytPlayer && ytReady && ytPlayer.getDuration ? ytPlayer.getDuration() : 0) : audio.duration; return isFinite(d) && d > 0 ? d : (t && t.dur) || 0; },
   play() { userPaused = false; if (eqOn && mode === "audio") eqRoute(); if (mode === "yt") { ytPlayer && ytReady && ytPlayer.playVideo(); return; } if (!audio.src) return loadCurrent(true, resumeAt()); audio.play().catch(() => {}); },

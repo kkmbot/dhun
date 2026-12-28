@@ -27,6 +27,18 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DhunSpeechPlugin.class);
         registerPlugin(DhunSharePlugin.class);
         registerPlugin(DhunExtrasPlugin.class);
+        registerPlugin(DhunYtPlugin.class);
         super.onCreate(savedInstanceState);
+        // v2.0.1: https://dhunyt.local/... = phone par YouTube direct audio (DhunYt), baaki sab Capacitor jaisa
+        try {
+            final com.getcapacitor.Bridge br = getBridge();
+            br.setWebViewClient(new com.getcapacitor.BridgeWebViewClient(br) {
+                @Override
+                public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest request) {
+                    if (request != null && request.getUrl() != null && DhunYt.HOST.equals(request.getUrl().getHost())) return DhunYt.intercept(request);
+                    return super.shouldInterceptRequest(view, request);
+                }
+            });
+        } catch (Throwable ignored) {}
     }
 }
