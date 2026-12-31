@@ -740,10 +740,19 @@ async function ytFallback(t, my, startAt, autoplay) {
   }
   let ytid = isYT(t) || isLegacy(t) ? t.id : (t.ytid || "");
   if (!ytid) { try { ytid = (await api("/api/yt?q=" + encodeURIComponent(`${t.title} ${t.artist}`))).id; } catch (e) {} if (my !== loadToken) return; if (ytid) t.ytid = ytid; }
-  if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  if (!ytid) { skipReport(t, "", "YouTube pe bhi nahi mila"); status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   return playYtAudio(t, ytid, my, startAt, autoplay, window.DhunYtNative ? 0 : 2);
 }
 // step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 server dobara · 4 Invidious/Piped · 5 JioSaavn version · 6 skip
+// v2.2.2: jo gaana chal hi na paaye (skip) uska report admin ko (YouTube link ke saath) — ek gaana ek session me ek baar
+const skipReported = new Set();
+function skipReport(t, ytid, why) {
+  try {
+    if (!t || !t.title) return; const k = ytid || t.id || t.title; if (skipReported.has(k) || skipReported.size > 50) return; skipReported.add(k);
+    const body = { id: String(t.id || ""), yt: ytid || "", title: String(t.title).slice(0, 150), artist: String(t.artist || "").slice(0, 120), why, pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web") };
+    fetch((window.DHUN_API || "") + "/api/skiplog", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
+  } catch (e) {}
+}
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
@@ -757,7 +766,7 @@ async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
     if (my !== loadToken) return;
     if (m && m.url) { url = m.url; status("YouTube version abhi nahi chal raha — JioSaavn wala chala raha hoon"); setTimeout(() => my === loadToken && status(""), 4000); }
   }
-  if (step >= 6 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  if (step >= 6 || !url) { skipReport(t, ytid, "YouTube + JioSaavn dono se nahi chala"); status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   const nextStep = step + 1;
   let failed = false;
   const fail = () => { if (failed || my !== loadToken) return; failed = true; clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };

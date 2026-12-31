@@ -1010,7 +1010,7 @@ async function previewBcast(d, m, act) {
 }
 // ---------- v2.0.1: Admin "Add song" — admin bot me audio bhejta hai, wo gaana app ki search me sabko milta hai ----------
 // Audio Telegram par hi rehta hai (file_id); app /api/cs/stream se sunta hai. Caption "Title - Artist" se naam badal sakte ho.
-const ADDSONG_TEXT = "➕ Add song\n\nAb gaane ki audio file bhejo (mp3/m4a, 20 MB tak). Caption me \"Gaane ka naam - Singer\" likh sakte ho, warna file ka naam/tag use hoga.\n\n15 min tak jo bhi audio bhejoge, add ho jayega.";
+const ADDSONG_TEXT = "➕ Add song\n\nAb gaane ki audio file bhejo (mp3/m4a, 20 MB tak). Caption me \"Gaane ka naam - Singer\" likh sakte ho, warna file ka naam/tag use hoga.\n\nPoster aur singer main khud dhoondh lunga; na mile to gaane ke card pe 🖼 Poster / ✏️ Naam-Singer dabake khud daal dena. Baad me gaana JioSaavn pe aa gaya to main bata dunga.\n\n15 min tak jo bhi audio bhejoge, add ho jayega.";
 const audioOf = m => m && (m.audio || (m.document && /^audio\//.test(m.document.mime_type || "") ? m.document : null));
 async function addSong(d, m) {
   const a = audioOf(m); if (!a) return null;
@@ -1024,7 +1024,82 @@ async function addSong(d, m) {
   const id = (r.meta && r.meta.last_row_id) || ((await d.prepare("SELECT MAX(id) AS id FROM csongs").first()) || {}).id;
   return { id, title, artist, big: (a.file_size || 0) > 20e6 };
 }
-const csOut = r => ({ id: "cs_" + r.id, src: "cs", title: r.title, artist: r.artist, album: "", dur: r.dur || 0, thumb: r.thumb_id ? SITE + "api/cs/thumb?id=" + r.id : SITE + "icon-512.png", url: SITE + "api/cs/stream?id=" + r.id });
+const csOut = r => ({ id: "cs_" + r.id, src: "cs", title: r.title, artist: r.artist, album: "", dur: r.dur || 0, thumb: r.thumb_id ? SITE + "api/cs/thumb?id=" + r.id : (r.thumb_url || SITE + "icon-512.png"), url: SITE + "api/cs/stream?id=" + r.id });
+// ---------- v2.2.2: Add song — poster/singer auto (YouTube Music se), na mile to admin khud daale; JioSaavn pe aa jaye to admin ko batao ----------
+let csMigDone = false;
+async function csMig(d) {
+  if (csMigDone) return; csMigDone = true;
+  for (const c of ["thumb_url TEXT", "sv_id TEXT", "sv_state TEXT", "sv_at INTEGER"]) { try { await d.prepare("ALTER TABLE csongs ADD COLUMN " + c).run(); } catch (e) {} }
+}
+async function csRow(d, id) { await csMig(d); return d.prepare("SELECT * FROM csongs WHERE id = ?").bind(+id || 0).first(); }
+async function csAutoMeta(d, id) { // poster ya singer missing ho to YouTube Music ke search se bharo
+  const r = await csRow(d, id); if (!r) return null;
+  const noPic = !r.thumb_id && !r.thumb_url, noArt = !r.artist || r.artist === "Dhun";
+  if (!noPic && !noArt) return r;
+  let list = []; try { list = await searchYTM(`${r.title} ${noArt ? "" : r.artist}`.trim(), "songs"); } catch (e) {}
+  const y = list.find(x => x && ymTitleScore(r.title, x.title) >= (noArt ? 0.9 : 0.75) && (!r.dur || !x.dur || Math.abs(r.dur - x.dur) <= 20) && (noArt || ymNorm(x.artist).includes(ymNorm(r.artist).split(" ")[0]))); // galat poster se behtar koi poster nahi
+  if (!y) return r;
+  const art = noArt && y.artist ? y.artist.slice(0, 200) : r.artist, pic = noPic && y.thumb ? y.thumb : (r.thumb_url || "");
+  await d.prepare("UPDATE csongs SET artist = ?, thumb_url = ? WHERE id = ?").bind(art, pic, r.id).run();
+  return { ...r, artist: art, thumb_url: pic };
+}
+async function csSvMatch(r) { // pakka match hi (title + singer + duration) — warna galat gaana hatwa denge
+  if (!r || !r.title) return null;
+  const art = r.artist && r.artist !== "Dhun" ? r.artist : "";
+  let m = null; try { m = await ytSaavnMatch(r.title, art, r.dur || 0); } catch (e) {}
+  return m && m.url ? m : null;
+}
+function csCard(r, extra) {
+  const pic = r.thumb_id ? "✅ (tumhara)" : r.thumb_url ? "✅ (auto)" : "❌ nahi mila — 🖼 dabao";
+  const art = r.artist && r.artist !== "Dhun" ? r.artist : "❌ nahi mila — ✏️ dabao";
+  return `🎵 #${r.id} ${r.title}\n🎤 Singer: ${art}\n🖼 Poster: ${pic}${extra ? "\n\n" + extra : ""}`;
+}
+const csKb = id => kb([[["🖼 Poster badlo", "s:pic:" + id], ["✏️ Naam/Singer", "s:meta:" + id]], [["🗑 Hatao", "s:rm:" + id], ["« Songs", "a:songs"]]]);
+async function csAfterAdd(d, r) { // add ke turant baad: auto poster/singer + JioSaavn pe already hai?
+  let row = await csAutoMeta(d, r.id).catch(() => null) || await csRow(d, r.id);
+  let extra = "";
+  const m = await csSvMatch(row).catch(() => null);
+  if (m) { await d.prepare("UPDATE csongs SET sv_id = ?, sv_state = 'notified', sv_at = ? WHERE id = ?").bind(m.id, Date.now(), row.id).run(); extra = `ℹ️ Ye gaana JioSaavn pe already hai: ${m.title} – ${m.artist}. Chaho to apna wala 🗑 hata do.`; }
+  return { text: csCard(row, (r.big ? "⚠️ File 20 MB se badi hai, Telegram se stream nahi hogi.\n" : "") + extra), markup: csKb(row.id) };
+}
+// har 6 ghante: admin ke gaane JioSaavn pe aa gaye? -> admin ko batao (ek gaana ek hi baar)
+async function csSvCheck(env) {
+  loadConfig(env); if (!TG_TOKEN || !TG_ADMIN) return { skipped: true };
+  const d = await db(env); await csMig(d);
+  const rows = ((await d.prepare("SELECT * FROM csongs WHERE sv_state IS NULL OR sv_state = '' ORDER BY id DESC LIMIT 60").all()).results || []);
+  let n = 0;
+  for (const r of rows) {
+    const m = await csSvMatch(r).catch(() => null);
+    if (!m) continue;
+    await d.prepare("UPDATE csongs SET sv_id = ?, sv_state = 'notified', sv_at = ? WHERE id = ?").bind(m.id, Date.now(), r.id).run();
+    n++;
+    await tg("sendMessage", { chat_id: TG_ADMIN, disable_web_page_preview: true, text: `🎉 Tumhara add kiya gaana ab JioSaavn pe aa gaya!\n\n🎵 Tumhara: #${r.id} ${r.title} – ${r.artist}\n✅ JioSaavn: ${m.title} – ${m.artist}${m.album ? " (" + m.album + ")" : ""}\n\nApna wala hata do? Search me ab JioSaavn wala (320 kbps) milega.`, reply_markup: kb([[["🗑 Haan, mera wala hatao", "s:rm:" + r.id]], [["Rakhna hai", "s:keep:" + r.id]]]) }).catch(() => {});
+  }
+  return { checked: rows.length, found: n };
+}
+// ---------- v2.2.2: skip report — jo gaana app me chal hi na paaye (skip ho), admin ko YouTube link ke saath ----------
+const skipSeen = new Map(), skipIp = new Map(); let skipGlobal = { at: 0, n: 0 };
+async function skipRoute(req, env) {
+  if (req.method !== "POST") return J({ ok: true });
+  let b = {}; try { const t = await req.text(); if (t.length > 3000) return J({ ok: true }); b = JSON.parse(t || "{}"); } catch (e) { return J({ ok: true }); }
+  const clean = (x, n) => String(x || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+  const title = clean(b.title, 150), artist = clean(b.artist, 120), id = clean(b.id, 40), yid = /^[\w-]{11}$/.test(b.yt || "") ? b.yt : (/^[\w-]{11}$/.test(id) ? id : "");
+  if (!title) return J({ ok: true });
+  const now = Date.now(), key = (yid || (title + "|" + artist)).toLowerCase();
+  const seen = skipSeen.get(key);
+  if (seen && now - seen.at < 24 * 3600e3) { seen.n++; return J({ ok: true }); }
+  const ip = clientIP(req); const ih = (skipIp.get(ip) || []).filter(t => now - t < 3600e3); if (ih.length >= 15) return J({ ok: true });
+  if (now - skipGlobal.at > 3600e3) skipGlobal = { at: now, n: 0 }; if (skipGlobal.n >= 40) return J({ ok: true });
+  skipGlobal.n++; ih.push(now); skipIp.set(ip, ih); if (skipIp.size > 500) skipIp.delete(skipIp.keys().next().value);
+  skipSeen.set(key, { at: now, n: 1 }); if (skipSeen.size > 1000) skipSeen.delete(skipSeen.keys().next().value);
+  loadConfig(env);
+  if (TG_TOKEN && TG_ADMIN) {
+    const link = yid ? "https://youtu.be/" + yid : "https://www.youtube.com/results?search_query=" + encodeURIComponent(`${title} ${artist}`.trim());
+    const text = [`⏭ Gaana skip hua (chal nahi paaya)`, ``, `🎵 ${title}${artist ? " – " + artist : ""}`, `▶️ ${link}`, `Kaaran: ${clean(b.why, 120) || "?"}`, `Device: ${clean(b.pf, 40) || "?"}`, ``, `Audio file mil jaye to ➕ Add song se daal do.`].join("\n");
+    await tg("sendMessage", { chat_id: TG_ADMIN, text, disable_web_page_preview: false, reply_markup: kb([[["➕ Add song", "a:addsong"]]]) }).catch(() => {});
+  }
+  return J({ ok: true });
+}
 async function csSearch(d, q) {
   const w = String(q || "").toLowerCase().split(/\s+/).filter(x => x.length > 1).slice(0, 5); if (!w.length) return [];
   const rows = ((await d.prepare("SELECT * FROM csongs ORDER BY id DESC LIMIT 500").all()).results || []);
@@ -1067,9 +1142,23 @@ async function tgCallback(env, ctx, d, q, dry) {
     if (data === "a:help") { await edit(ADMIN_HELP_BTN, backKb("")); return ans(""); }
     if (data === "a:addsong") { await d.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('addsong', ?)").bind(String(Date.now())).run(); await act("sendMessage", { chat_id, text: ADDSONG_TEXT, reply_markup: kb([[["✅ Ho gaya", "a:addsong_x"]]]) }); return ans("🎵 Audio bhejo"); }
     if (data === "a:addsong_x") { await d.prepare("DELETE FROM kv WHERE k = 'addsong'").run(); await edit("✅ Add song band. Dobara: /admin → ➕ Add song", { inline_keyboard: [] }); return ans(""); }
-    if (data === "a:songs") { const l = await csList(d); await edit(l.text, kb([...l.rows.map(r => [["🗑 #" + r.id + " " + r.title.slice(0, 30), "s:del:" + r.id]]), [["« Back", "a:panel"]]])); return ans(""); }
+    if (data === "a:songs") { const l = await csList(d); await edit(l.text.replace("🗑 dabao to hatao:", "Gaana dabao: poster / naam badlo ya hatao"), kb([...l.rows.map(r => [["✏️ #" + r.id + " " + r.title.slice(0, 30), "s:ed:" + r.id]]), [["« Back", "a:panel"]]])); return ans(""); }
+    const se = /^s:(ed|pic|meta|rm|keep):(\d+)$/.exec(data);
+    if (se) {
+      const id = +se[2]; const r = await csRow(d, id);
+      if (!r) { await edit("Ye gaana ab list me nahi hai.", kb([[["« Songs", "a:songs"]]])); return ans(""); }
+      if (se[1] === "ed") { await edit(csCard(r), csKb(id)); return ans(""); }
+      if (se[1] === "pic" || se[1] === "meta") {
+        await d.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('cswait', ?)").bind(JSON.stringify({ id, what: se[1], at: Date.now() })).run();
+        await act("sendMessage", { chat_id, text: se[1] === "pic" ? `🖼 "${r.title}" ka poster (photo) bhejo.` : `✏️ "${r.title}" ka naya naam aur singer aise likh ke bhejo:\nGaane ka naam - Singer`, reply_markup: kb([[["❌ Cancel", "s:wx:0"]]]) });
+        return ans(se[1] === "pic" ? "Photo bhejo" : "Naam - Singer bhejo");
+      }
+      if (se[1] === "rm") { await d.prepare("DELETE FROM csongs WHERE id = ?").bind(id).run(); await edit(`🗑 Hata diya: #${id} ${r.title} – ${r.artist}`, kb([[["« Songs", "a:songs"]]])); return ans("🗑 Hata diya"); }
+      if (se[1] === "keep") { await d.prepare("UPDATE csongs SET sv_state = 'keep' WHERE id = ?").bind(id).run(); await edit(`👍 Theek hai, "${r.title}" rakha hai. Iske liye dobara nahi bataunga.`, kb([[["« Songs", "a:songs"]]])); return ans(""); }
+    }
+    if (data === "s:wx:0") { await d.prepare("DELETE FROM kv WHERE k = 'cswait'").run(); await edit("Theek hai, cancel.", { inline_keyboard: [] }); return ans(""); }
     const sd = /^s:del:(\d+)$/.exec(data); if (sd) { await d.prepare("DELETE FROM csongs WHERE id = ?").bind(+sd[1]).run(); const l = await csList(d); await edit(l.text, kb([...l.rows.map(r => [["🗑 #" + r.id + " " + r.title.slice(0, 30), "s:del:" + r.id]]), [["« Back", "a:panel"]]])); return ans("🗑 Hata diya"); }
-    if (data === "s:add") { const src = msg.reply_to_message; const r = src ? await addSong(d, src) : null; if (!r) return ans("Audio nahi mila, file dobara bhejo.", true); await edit(`✅ Add ho gaya: ${r.title} – ${r.artist}\nAb app me search karke sun sakte ho.${r.big ? "\n⚠️ File 20 MB se badi hai, Telegram se stream nahi hogi." : ""}`, { inline_keyboard: [] }); return ans("✅ Added"); }
+    if (data === "s:add") { const src = msg.reply_to_message; const r = src ? await addSong(d, src) : null; if (!r) return ans("Audio nahi mila, file dobara bhejo.", true); const c = await csAfterAdd(d, r); await edit("✅ Add ho gaya! App me search karke sun sakte ho.\n\n" + c.text, c.markup); return ans("✅ Added"); }
     if (data === "s:no") { await edit("Theek hai, add nahi kiya.", { inline_keyboard: [] }); return ans(""); }
     if (data === "a:bc") {
       const id = await startAwait(d, chat_id);
@@ -1278,10 +1367,26 @@ async function tgHook(env, req, ctx) {
   }
   if (from.id === TG_ADMIN && m.chat.id === TG_ADMIN && !/^\//.test(text)) {
     const act = (method, body) => dry ? (dry.push({ method, ...body }), Promise.resolve({})) : tg(method, body).catch(() => ({}));
+    const cw = await d.prepare("SELECT v FROM kv WHERE k = 'cswait'").first().catch(() => null);
+    if (cw) { // admin "🖼 Poster badlo" / "✏️ Naam/Singer" ke baad jo bheje
+      let w = {}; try { w = JSON.parse(cw.v); } catch (e) {}
+      const fresh = Date.now() - (w.at || 0) < 10 * 60e3;
+      const ph = m.photo && m.photo.length ? m.photo[m.photo.length - 1] : (m.document && /^image\//.test(m.document.mime_type || "") ? m.document : null);
+      if (fresh && w.what === "pic" && ph) {
+        await csMig(d); await d.prepare("UPDATE csongs SET thumb_id = ?, thumb_url = '' WHERE id = ?").bind(ph.file_id, +w.id).run(); await d.prepare("DELETE FROM kv WHERE k = 'cswait'").run();
+        const r = await csRow(d, w.id); await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "✅ Poster lag gaya!\n\n" + (r ? csCard(r) : ""), reply_markup: r ? csKb(r.id) : undefined }); return done();
+      }
+      if (fresh && w.what === "meta" && text && !m.photo) {
+        const pr = text.split(/\s+[-–|]\s+/); const t2 = pr[0].trim().slice(0, 200), a2 = (pr.slice(1).join(" - ").trim() || "").slice(0, 200);
+        if (t2) { await d.prepare("UPDATE csongs SET title = ?, artist = COALESCE(NULLIF(?, ''), artist), sv_state = NULL WHERE id = ?").bind(t2, a2, +w.id).run(); await d.prepare("DELETE FROM kv WHERE k = 'cswait'").run();
+          let r = await csAutoMeta(d, w.id).catch(() => null) || await csRow(d, w.id); await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "✅ Naam badal diya!\n\n" + (r ? csCard(r) : ""), reply_markup: r ? csKb(r.id) : undefined }); return done(); }
+      }
+      if (!fresh) await d.prepare("DELETE FROM kv WHERE k = 'cswait'").run();
+    }
     if (await previewBcast(d, m, act)) return done();
     if (audioOf(m)) {
       const w = await d.prepare("SELECT v FROM kv WHERE k = 'addsong'").first();
-      if (w && Date.now() - +w.v < 15 * 60e3) { const r = await addSong(d, m); await d.prepare("UPDATE kv SET v = ? WHERE k = 'addsong'").bind(String(Date.now())).run(); await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: `✅ Add ho gaya: ${r.title} – ${r.artist}\nApp me search karke sun sakte ho. Aur bhejo, ya ✅ Ho gaya dabao.${r.big ? "\n⚠️ File 20 MB se badi hai, stream nahi hogi." : ""}`, reply_markup: kb([[["✅ Ho gaya", "a:addsong_x"]]]) }); return done(); }
+      if (w && Date.now() - +w.v < 15 * 60e3) { const r = await addSong(d, m); await d.prepare("UPDATE kv SET v = ? WHERE k = 'addsong'").bind(String(Date.now())).run(); const c = await csAfterAdd(d, r); await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "✅ Add ho gaya! Aur bhejo, ya ✅ Ho gaya dabao.\n\n" + c.text, reply_markup: { inline_keyboard: [...c.markup.inline_keyboard, [{ text: "✅ Ho gaya", callback_data: "a:addsong_x" }]] } }); return done(); }
       await act("sendMessage", { chat_id: m.chat.id, reply_to_message_id: m.message_id, text: "Ye gaana Dhun app me sabke liye add karna hai?", reply_markup: kb([[["➕ Dhun me add karo", "s:add"]], [["📢 Broadcast karna hai", "a:bc"], ["❌ Nahi", "s:no"]]]) }); return done();
     }
     await say("Ye message sab users ko bhejna hai? Isi message ko reply karke /broadcast likho, ya /admin → 📢 Broadcast. Saare commands: /help"); return done(); }
@@ -2291,6 +2396,7 @@ async function crashRoute(req) {
 }
 
 export default {
+  async scheduled(evt, env, ctx) { try { return await csSvCheck(env); } catch (e) { console.warn("[cs] check:", e.message); } },
   async fetch(req, env, ctx) {
     loadConfig(env, req);
     try { bkTick(env, ctx); } catch (e) {}
@@ -2326,6 +2432,7 @@ export default {
       if (p === "/api/deals") { let o; try { o = await getDeals(env, ctx); } catch (e) { o = { channel: dealsChannel(env), join: "https://t.me/" + dealsChannel(env), items: [] }; } return J(o, 200, 300); }
       if (p === "/get" || p === "/get/") { const ua = req.headers.get("user-agent") || ""; const dest = u.searchParams.get("web") !== "1" && /android/i.test(ua) ? "/dhun.apk" : "/"; return new Response(null, { status: 302, headers: { location: (() => { const t = new URL(dest, u); if (t.hostname !== "localhost") t.protocol = "https:"; return t.toString(); })(), "cache-control": "no-store", vary: "user-agent" } }); } // ek QR dono ke liye: Android -> app, iPhone/baaki -> website (?web=1 = website force)
       if (p === "/dhun.apk") { const r0 = await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", u))); const body = r0.ok ? await r0.arrayBuffer() : null; const r = { status: r0.status, headers: r0.headers, body: req.method === "HEAD" ? null : body }; const h = new Headers(r0.headers); h.delete("content-encoding"); h.delete("transfer-encoding"); if (body) h.set("content-length", String(body.byteLength)); /* v79: Content-Length zaroori — warna app ka updater 0% pe atka dikhta hai */ h.set("content-type", "application/vnd.android.package-archive"); h.set("content-disposition", 'attachment; filename="Dhun.apk"'); h.set("cache-control", "no-cache, no-transform"); h.set("content-encoding", "identity"); /* proxy (Traefik/Caddy) gzip na kare — warna Content-Length hat jata hai aur updater 0% pe */ h.set("access-control-allow-origin", "*"); return new Response(r.body, { status: r.status, headers: h }); }
+      if (p === "/api/skiplog") return await skipRoute(req, env); // v2.2.2: skip hua gaana -> admin (YouTube link)
       if (p === "/api/crash") return await crashRoute(req); // v2.0.0: crash report -> bot admin
       if (p === "/api/playlists") { if (!q) return J({ items: [] }); try { return J({ items: await svPlaylistsSearch(q) }, 200, 1800); } catch (e) { return J({ items: [] }); } }
       if (p === "/api/lyrsearch") { if (!q) return J({ items: [] }); try { return J(await lyrSearch(q, ctx), 200, 3600); } catch (e) { return J({ items: [] }); } }

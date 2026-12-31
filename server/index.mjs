@@ -175,6 +175,9 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 120000;
 server.headersTimeout = 30000;
 if (process.env.YT_AUDIO !== "0") setTimeout(() => ytSetup(DATA_DIR).catch(() => {}), 3000); // background: tools install, server pehle se chal raha hota hai
+// v2.2.2: periodic jobs (Cloudflare cron jaisa): admin ke add kiye gaane JioSaavn pe aa gaye? -> admin ko Telegram
+const cron = () => { try { Promise.resolve(worker.scheduled && worker.scheduled({ cron: "6h" }, env, ctx)).then(r => r && console.log("[cron] cs check", JSON.stringify(r))).catch(e => console.warn("[cron]", e.message)); } catch (e) {} };
+setTimeout(cron, 3 * 60e3).unref(); setInterval(cron, 6 * 3600e3).unref();
 server.listen(PORT, () => console.log(`[dhun] listening on :${PORT} | driver=${driver} | db=${DB_FILE} | site=${SITE_DIR}`));
 
 const bye = () => { try { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); } catch { process.exit(0); } };
