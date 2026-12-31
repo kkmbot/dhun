@@ -91,8 +91,20 @@ export async function ytSetup(dataDir) {
 
 // ---- extraction ------------------------------------------------------------------------------
 const validId = id => /^[A-Za-z0-9_-]{11}$/.test(id || "");
+// Datacenter IP par "Sign in to confirm you're not a bot" aaye to doosre YouTube clients se ek-ek baar (PO token sab me chalta hai)
+const ALT_CLIENTS = (process.env.YT_ALT_CLIENTS || "tv_simply;tv;web_safari,mweb;android_vr;ios").split(";").map(x => x.trim()).filter(Boolean);
+let goodClient = ""; // jo client abhi chal raha hai, agli baar pehle wahi
 async function extract(id) {
   if (!st.ready) throw new Error("yt tools not ready (" + st.step + ")");
+  const order = [goodClient || process.env.YT_PLAYER_CLIENTS || "", ...ALT_CLIENTS].filter((c, i, l) => l.indexOf(c) === i);
+  let last;
+  for (const pc of order) {
+    try { const v = await extractWith(id, pc); goodClient = pc; st.client = pc || "default"; return v; }
+    catch (e) { last = e; if (!/not a bot|sign in|LOGIN_REQUIRED|Failed to extract any player|403|unavailable/i.test(String(e.message))) break; }
+  }
+  throw last;
+}
+async function extractWith(id, pc) {
   await slot();
   try {
     const args = [
@@ -103,7 +115,7 @@ async function extract(id) {
       "--extractor-args", `youtubepot-bgutilhttp:base_url=http://127.0.0.1:${BG_PORT}`,
       "--socket-timeout", "15",
     ];
-    if (process.env.YT_PLAYER_CLIENTS) args.push("--extractor-args", "youtube:player_client=" + process.env.YT_PLAYER_CLIENTS);
+    if (pc) args.push("--extractor-args", "youtube:player_client=" + pc);
     if (process.env.YT_COOKIES_FILE && fs.existsSync(process.env.YT_COOKIES_FILE)) args.push("--cookies", process.env.YT_COOKIES_FILE);
     if (process.env.YT_PROXY) args.push("--proxy", process.env.YT_PROXY);
     args.push("https://www.youtube.com/watch?v=" + id);
