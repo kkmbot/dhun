@@ -444,7 +444,7 @@ async function tgBackup(env, why) {
     const oldMid = Number((await kvGet(d, "bk:mid")) || 0); // v2.1.2: group me sirf latest backup rahe — naya save hote hi purana delete
     await kvSet(d, "bk:mid", m.message_id || 0);
     if (oldMid && oldMid !== m.message_id) await tg("deleteMessage", { chat_id: TG_GROUP, message_id: oldMid }).catch(() => {});
-    await kvSet(d, "bk:fid", fid); await kvSet(d, "bk:at", Date.now()); await kvSet(d, "bk:chk", Date.now()); await kvSet(d, "bk:sig", sig);
+    await kvSet(d, "bk:fid", fid); await kvSet(d, "bk:why", why || "auto"); await kvSet(d, "bk:at", Date.now()); await kvSet(d, "bk:chk", Date.now()); await kvSet(d, "bk:sig", sig);
     return { ok: true, message_id: m.message_id, counts: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.length])) };
   } catch (e) { return { ok: false, error: scrub(String(e.message || e)) }; }
   finally { bkBusy = false; }
@@ -970,7 +970,10 @@ async function panelText(d) {
   const t0 = dayStart(); const one = async (q, ...b) => ((await d.prepare(q).bind(...b).first()) || {}).n || 0;
   const [conn, actT, dlAll, dlT, newT] = await Promise.all([one("SELECT COUNT(*) AS n FROM people WHERE connected = 1"), one("SELECT COUNT(*) AS n FROM people WHERE last_seen >= ?", t0), one("SELECT COUNT(*) AS n FROM dlog"), one("SELECT COUNT(*) AS n FROM dlog WHERE at >= ?", t0), one("SELECT COUNT(*) AS n FROM people WHERE connected = 1 AND first_at >= ?", t0)]);
   const us = await usageBlock(d);
-  return `🛠 Dhun Admin Panel\n\n${us.text}\n⬇️ Downloads: ${dlAll} (aaj: ${dlT})\n\nNeeche button dabao 👇\n🕒 Updated ${istTime(Date.now())} IST`;
+  const bkAt = Number((await kvGet(d, "bk:at").catch(() => 0)) || 0), bkChk = Number((await kvGet(d, "bk:chk").catch(() => 0)) || 0), bkWhy = (await kvGet(d, "bk:why").catch(() => "")) || "";
+  const dt = ms => new Date(ms + 5.5 * 3600e3).toISOString().slice(5, 16).replace("T", " ");
+  const bkLine = bkAt ? `🗄️ Last backup: ${dt(bkAt)} IST${bkWhy ? " (" + bkWhy + ")" : ""}\n🔁 Auto-check: ${bkChk ? dt(bkChk) + " IST (har 6 ghante, data badla ho to naya)" : "?"}` : "🗄️ Backup: abhi tak nahi bana";
+  return `🛠 Dhun Admin Panel\n\n${us.text}\n⬇️ Downloads: ${dlAll} (aaj: ${dlT})\n${bkLine}\n\nNeeche button dabao 👇\n🕒 Updated ${istTime(Date.now())} IST`;
 }
 async function adminTop(d) {
   const top = ((await d.prepare("SELECT sid, MAX(title) AS title, MAX(artist) AS artist, COUNT(*) AS n FROM dlog GROUP BY sid ORDER BY n DESC, MAX(at) DESC LIMIT 15").all()).results || []);
