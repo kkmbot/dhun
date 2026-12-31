@@ -81,6 +81,9 @@ export async function ytSetup(dataDir) {
   try {
     TOOLS = process.env.YT_TOOL_DIR || path.join(dataDir, "yt-tools");
     fs.mkdirSync(TOOLS, { recursive: true });
+    if (process.env.YT_COOKIES_B64 && !process.env.YT_COOKIES_FILE) { // DeployHub env: base64 cookies.txt (throwaway Google account) — datacenter IP ka bot-check
+      try { const f = path.join(TOOLS, "cookies.txt"); fs.writeFileSync(f, Buffer.from(process.env.YT_COOKIES_B64, "base64")); fs.chmodSync(f, 0o600); process.env.YT_COOKIES_FILE = f; st.cookies = true; } catch (e) { log("cookies:", e.message); }
+    }
     await ensureYtdlp(); await ensurePlugin();
     try { await ensureBgServer(); startBg(); } catch (e) { st.lastErr = "bgutil setup: " + (e.stderr || e.message || e).toString().slice(-300); log(st.lastErr); }
     st.ready = true; st.step = "ready";
@@ -92,7 +95,7 @@ export async function ytSetup(dataDir) {
 // ---- extraction ------------------------------------------------------------------------------
 const validId = id => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 // Datacenter IP par "Sign in to confirm you're not a bot" aaye to doosre YouTube clients se ek-ek baar (PO token sab me chalta hai)
-const ALT_CLIENTS = (process.env.YT_ALT_CLIENTS || "tv_simply;tv;web_safari,mweb;android_vr;ios").split(";").map(x => x.trim()).filter(Boolean);
+const ALT_CLIENTS = (process.env.YT_ALT_CLIENTS || "tv_simply;web_safari,mweb").split(";").map(x => x.trim()).filter(Boolean);
 let goodClient = ""; // jo client abhi chal raha hai, agli baar pehle wahi
 async function extract(id) {
   if (!st.ready) throw new Error("yt tools not ready (" + st.step + ")");
@@ -132,12 +135,14 @@ async function extractWith(id, pc) {
     return v;
   } finally { free(); }
 }
+const neg = new Map(); // id -> { err, until }: abhi-abhi fail hua to 10 min tak turant mana (player agle step pe jaldi jaye)
 async function resolve(id, fresh) {
   const c = cache.get(id);
   if (!fresh && c && c.exp > Date.now()) return c;
+  const n = neg.get(id); if (n && n.until > Date.now()) throw new Error(n.err);
   if (inflight.has(id)) return inflight.get(id);
   const p = extract(id).then(v => { cache.set(id, v); if (cache.size > 300) cache.delete(cache.keys().next().value); return v; })
-    .catch(e => { st.fails++; st.lastErr = String(e.message || e); throw e; })
+    .catch(e => { st.fails++; st.lastErr = String(e.message || e); neg.set(id, { err: st.lastErr, until: Date.now() + 10 * 60e3 }); if (neg.size > 500) neg.delete(neg.keys().next().value); throw e; })
     .finally(() => inflight.delete(id));
   inflight.set(id, p); return p;
 }
