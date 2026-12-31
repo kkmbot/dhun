@@ -191,6 +191,7 @@
       notifySchedule: function (o) { return EX.notifySchedule(o); },
       notifyShow: function (o) { return EX.notifyShow(o); },
       notifyCancel: function () { return EX.notifyCancel(); },
+      notifyRelCfg: function (o) { return EX.notifyRelCfg ? EX.notifyRelCfg(o) : Promise.reject(new Error("old app")); },
       notifyChannels: function (o) { return EX.notifyChannels ? EX.notifyChannels(o) : Promise.resolve(); },
       carSync: function (o) { return EX.carSync(o); },
       carState: function (o) { return EX.carState(o); },

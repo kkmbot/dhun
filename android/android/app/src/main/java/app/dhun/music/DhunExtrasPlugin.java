@@ -133,6 +133,11 @@ public class DhunExtrasPlugin extends Plugin {
         } catch (Exception e) { call.reject("show: " + e.getMessage()); }
     }
 
+    @PluginMethod public void notifyRelCfg(PluginCall call) { // v2.2.1: background "naye gaane" (WorkManager)
+        try { DhunNotifyWorker.configure(getContext(), new JSONObject(call.getData().toString())); call.resolve(); }
+        catch (Exception e) { call.reject("rel: " + e.getMessage()); }
+    }
+
     @PluginMethod public void notifyCancel(PluginCall call) {
         DhunNotify.cancelAll(getContext());
         call.resolve();

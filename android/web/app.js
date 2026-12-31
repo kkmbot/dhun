@@ -3019,6 +3019,7 @@ function followToggle(a) {
   if (isFollow(id)) { follows = follows.filter(x => x.id !== id); toast(tr(`${a.name} ko unfollow kiya`)); }
   else { follows.unshift({ id, name: a.name || "", image: a.image || "", at: Date.now() }); toast(tr(`⭐ ${a.name} ko follow kiya`)); if (!tgMe.linked && !store.get("folHint", 0)) { store.set("folHint", 1); setTimeout(() => toast(tr("Telegram se sign in karo to naye gaane ka message bot pe bhi aayega"), 4200), 2400); } }
   store.set("follows", follows); followSync(); relLast = 0; store.set("relCache", null);
+  try { notifRelCfg(); } catch (e) {}
 }
 function followBtnHTML(c, key) {
   const k = key.slice(0, key.indexOf(":")); if (k !== "ar" && k !== "arn") return "";
@@ -6198,12 +6199,25 @@ function notifPlan() {
   const L = notifStr(), copy = NOTIF_COPY[appLang] || NOTIF_COPY.en;
   const day = Math.floor(Date.now() / 86400e3);
   const mk = (id, at, i) => { const c = copy[(day + i) % copy.length](notifArtist()); const cont = recent[0]; const deep = i === 0 && cont ? { type: "song", id: cont.id } : { type: "mix" }; const title = i === 0 && cont ? L.contTitle(cont.title) : c[0]; const body = i === 0 && cont ? L.contBody(cont.artist) : c[1]; const action = i === 0 && cont ? L.contAction : c[2]; return { id, at, title, body, big: body + "\n\nDhun — Feel Every Beat 🎵", image: (cont && cont.thumb) || "", action, deep, channel: "mix" }; };
-  ex.notifySchedule({ items: [mk(9101, notifNextAt(19, 0), 0), mk(9102, notifNextAt(9, 1), 1)], channels: notifChannelsPayload() }).catch(() => {});
+  // v2.2.1: pehle sirf 2 alarm the (app na khole to notification band) — ab 7 din tak roz shaam + kal subah
+  const items = [mk(9101, notifNextAt(19, 0), 0), mk(9102, notifNextAt(9, 1), 1)];
+  for (let k = 1; k <= 6; k++) items.push(mk(9102 + k, notifNextAt(19, k), k + 1));
+  ex.notifySchedule({ items, channels: notifChannelsPayload() }).catch(() => {});
+  notifRelCfg();
+}
+function notifRelCfg() { // v2.2.1 Android: followed artists ka naya gaana — app band ho tab bhi (native WorkManager har ~4 ghante)
+  const ex = extras(); if (!ex || !ex.notifyRelCfg) return;
+  try {
+    const L = notifStr();
+    ex.notifyRelCfg({ off: cfg.notify === false || !follows.length, api: window.DHUN_API || location.origin, ids: follows.slice().sort((x, y) => (y.pin || 0) - (x.pin || 0)).slice(0, 60).map(a => String(a.id)),
+      title: L.newTitle("{a}"), body: L.newBody("{t}"), big: L.newBig("{t}", "{a}"), action: L.newAction, yourArtist: L.yourArtist, channels: notifChannelsPayload() }).catch(() => {});
+  } catch (e) {}
 }
 function notifNewRelease() { // followed/pinned artist ka naya gaana -> rich notification (din me max 2, raat 10–subah 8 band)
   try {
     if (cfg.notify === false) return;
     const ex = extras();
+    if (ex && ex.notifyRelCfg) return; // Android: native worker dikhata hai (app band ho tab bhi), double na ho
     const webOK = !ex && "Notification" in window && Notification.permission === "granted";
     if (!ex && !webOK) return;
     const h = new Date().getHours(); if (h >= 22 || h < 8) return;
@@ -6261,7 +6275,7 @@ view.addEventListener("click", async e => {
     if (ex) { const r = await ex.notifyPerm(true).catch(() => null); if (r && r.granted === false && !r.asked) toast(L.permOff); else toast(L.onToast); notifChannels(); notifPlan(); }
     else if ("Notification" in window) { const p = await Notification.requestPermission().catch(() => "denied"); toast(p === "granted" ? L.onWeb : L.browserBlocked); }
     else toast(L.browserNo);
-  } else { const ex = extras(); if (ex) ex.notifyCancel().catch(() => {}); toast(L.offToast); }
+  } else { const ex = extras(); if (ex) { ex.notifyCancel().catch(() => {}); notifRelCfg(); } toast(L.offToast); }
   rerender();
 }, true);
 
