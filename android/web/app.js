@@ -674,7 +674,7 @@ async function startRadio(t) {
   try { const d = await api(radioURL(t) + "&long=1"); const more = smartPick(freshSongs(d.items, [t, queue[0]]), t, 60); queue = [queue[0], ...more.map(slim)]; qi = 0; saveQ(); renderQueue(); prepNext(); } catch (e) {}
 }
 // Make sure the NEXT song already has a playable URL, so 'ended' can switch instantly (iOS freezes timers when locked)
-function prepNext() { const n = queue[qi + 1]; if (!n) return; if (n.tg && isDl(n.id)) return; if (!urlOf(n) && !isYT(n) && navigator.onLine) resolveTrack(n); }
+function prepNext() { const n = queue[qi + 1]; if (!n) return; if (n.tg && isDl(n.id)) return; if (urlOf(n) || !navigator.onLine) return; if (isYT(n)) { ytMatch(n).then(u => { if (!u && window.DhunYtNative) window.DhunYtNative.resolve(n.id, false).catch(() => {}); }); return; } resolveTrack(n); } // v2.2: agla YouTube gaana bhi pehle se tayyar (lock screen pe turant switch)
 function status(msg) { $("#npStatus").textContent = msg || ""; }
 
 function loadCurrent(autoplay, startAt = 0) {
@@ -714,40 +714,66 @@ async function onFail(t, url, my, startAt, autoplay, attempt) {
   }
   if (my === loadToken) ytFallback(t, my, startAt, autoplay);
 }
-// Last resort: YouTube (ad-free proxy audio if one answers, else the YouTube player which needs the app open)
+// v2.2 — YouTube gaane sirf AUDIO, YouTube Music jaisa (na video, na iframe, na ads), usi ek <audio> pipeline se
+// (mini-player, queue, autoplay, lyrics, speed sab same). Layers:
+//  1) JioSaavn par wahi gaana (title + artist + duration ±15s, slowed/reverb/remix alag) -> 320kbps
+//  2) Android app: phone par hi NewPipeExtractor (YtAudio plugin) -> audio-only stream, 403 pe ek baar fresh
+//  3) Server: /api/yt/stream (yt-dlp + PO token, m4a, Range/206) — website + iPhone
+//  4) purane Invidious/Piped proxies; kuch na chale to agla gaana
+function ytMatch(t) {
+  if (!t || !isYT(t)) return Promise.resolve("");
+  if (urlOf(t)) return Promise.resolve(urlOf(t));
+  const r = resolved[t.id]; if (r && r.none && Date.now() - r.none < 864e5) return Promise.resolve("");
+  const k = "ym:" + t.id; if (inflight[k]) return inflight[k];
+  return inflight[k] = api(`/api/ytmatch?title=${encodeURIComponent(t.title || "")}&artist=${encodeURIComponent(t.artist || "")}&dur=${encodeURIComponent(t.dur || 0)}`).then(d => {
+    delete inflight[k];
+    if (d && d.track && d.track.url) { resolved[t.id] = { url: d.track.url, sid: d.track.id }; store.set("resolved", resolved); return d.track.url; }
+    resolved[t.id] = { none: Date.now() }; store.set("resolved", resolved); return "";
+  }).catch(() => { delete inflight[k]; return ""; });
+}
 async function ytFallback(t, my, startAt, autoplay) {
-  status("Not on the main source — trying YouTube…");
+  status("Finding the best audio…");
+  if (isYT(t) && t._l1 !== my && !/forceyt=1/.test(location.search)) { // Layer 1
+    t._l1 = my;
+    const u1 = await ytMatch(t); if (my !== loadToken) return;
+    if (u1) return playUrl(t, withQ(u1, curQ()), my, autoplay, startAt, 0);
+  }
   let ytid = isYT(t) || isLegacy(t) ? t.id : (t.ytid || "");
   if (!ytid) { try { ytid = (await api("/api/yt?q=" + encodeURIComponent(`${t.title} ${t.artist}`))).id; } catch (e) {} if (my !== loadToken) return; if (ytid) t.ytid = ytid; }
   if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
-  let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {}
+  return playYtAudio(t, ytid, my, startAt, autoplay, window.DhunYtNative ? 0 : 2);
+}
+// step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 server dobara · 4 Invidious/Piped · 5 JioSaavn version · 6 skip
+async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
-  if (srcs.length && !/forceyt=1/.test(location.search)) {
-    audio.onerror = () => { if (my === loadToken) playYT({ ...t, id: ytid }, my, startAt, autoplay); };
-    audio.onplaying = () => { if (my === loadToken) { clearTimeout(stallTimer); status(""); prepNext(); } };
-    audio.src = eqRouted ? "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; syncQ();
-    if (autoplay) { audio.play().catch(() => {}); stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) playYT({ ...t, id: ytid }, my, startAt, autoplay); }, 9000); }
-    return;
+  clearTimeout(stallTimer); mode = "audio";
+  let url = "";
+  if (step <= 1) { try { url = await window.DhunYtNative.resolve(ytid, step === 1); } catch (e) { url = ""; } if (my !== loadToken) return; if (!url) step = 2; }
+  if (step === 3) { await new Promise(r => setTimeout(r, 3000)); if (my !== loadToken) return; } // server 10s me jawab na de to bhi peeche extract chalta rehta hai — ek baar aur (ab cache se turant)
+  if (step === 2 || step === 3) url = (window.DHUN_API || "") + "/api/yt/stream?id=" + encodeURIComponent(ytid) + (step === 3 ? "&r=1" : "");
+  if (step === 4) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else return playYtAudio(t, ytid, my, startAt, autoplay, 5); }
+  if (step === 5) { // YouTube se bilkul na chale to skip se pehle wahi gaana JioSaavn pe (original/doosra version)
+    let m = null; try { m = (await api("/api/ytmatch?loose=1&title=" + encodeURIComponent(t.title || "") + "&artist=" + encodeURIComponent(t.artist || "") + "&dur=" + (t.dur || 0))).track; } catch (e) {}
+    if (my !== loadToken) return;
+    if (m && m.url) { url = m.url; status("YouTube version abhi nahi chal raha — JioSaavn wala chala raha hoon"); setTimeout(() => my === loadToken && status(""), 4000); }
   }
-  playYT({ ...t, id: ytid }, my, startAt, autoplay);
+  if (step >= 6 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  const nextStep = step + 1;
+  let failed = false;
+  const fail = () => { if (failed || my !== loadToken) return; failed = true; clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };
+  audio.onerror = fail;
+  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ(); };
+  try { if (eqRouted) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin"); } catch (e) {}
+  audio.src = url; syncQ();
+  if (startAt) { const s0 = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s0; } catch (e) {} }, { once: true }); }
+  if (autoplay) {
+    const p = audio.play(); if (p) p.catch(err => { if (err && err.name === "NotAllowedError") { userPaused = true; syncPlay(); status("Tap play to start"); clearTimeout(stallTimer); } });
+    stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) fail(); }, step === 2 || step === 3 ? 20000 : 15000);
+  } else audio.load();
 }
-
-// YouTube IFrame fallback (last resort; foreground only)
-function loadYTApi() { return new Promise(res => { if (window.YT && YT.Player) return res(); window.onYouTubeIframeAPIReady = res; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }); }
-async function playYT(t, my, startAt, autoplay) {
-  mode = "yt"; audio.pause(); audio.removeAttribute("src");
-  await loadYTApi(); if (my !== loadToken) return;
-  $("#yt").classList.add("on");
-  const vars = { autoplay: autoplay ? 1 : 0, playsinline: 1, controls: 1, start: Math.floor(startAt || 0), rel: 0, modestbranding: 1 };
-  const onState = e => { if (my !== loadToken) return; if (e.data === 0) next(true); syncPlay(); };
-  if (ytPlayer && ytReady) { ytPlayer.loadVideoById({ videoId: t.id, startSeconds: startAt || 0 }); if (!autoplay) ytPlayer.pauseVideo(); }
-  else {
-    $("#yt").innerHTML = '<div id="ytp"></div>';
-    ytPlayer = new YT.Player("ytp", { videoId: t.id, host: "https://www.youtube-nocookie.com", playerVars: vars, events: { onReady: () => { ytReady = true; if (autoplay) ytPlayer.playVideo(); }, onStateChange: onState, onError: () => { status("This song can't play right now — skipping"); setTimeout(() => my === loadToken && next(true), 1500); } } });
-  }
-  status("Playing via YouTube player — keep the app open for this one");
-  clearInterval(ytTimer); ytTimer = setInterval(tick, 500);
-}
+// v2.2: YouTube video/iframe player hata diya — purane callers bhi sirf audio pe jate hain
+function loadYTApi() { return Promise.resolve(); }
+async function playYT(t, my, startAt, autoplay) { return playYtAudio(t, t.id, my, startAt, autoplay, window.DhunYtNative ? 0 : 2); }
 function stopYT() { clearInterval(ytTimer); if (ytPlayer && ytReady) { try { ytPlayer.stopVideo(); } catch (e) {} } $("#yt").classList.remove("on"); }
 
 const P = {
@@ -926,7 +952,7 @@ function tick() {
   const cur = P.time(), d = P.dur(); const pct = d ? Math.min(100, cur / d * 100) : 0;
   $("#miniProg div").style.width = pct + "%";
   if (!seeking) { const s = $("#seek"); s.value = d ? Math.round(cur / d * 1000) : 0; s.style.setProperty("--p", pct + "%"); $("#tCur").textContent = fmt(cur); $("#tDur").textContent = "-" + fmt(Math.max(0, d - cur)); }
-  if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && d && isFinite(d)) { try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(cur, d), playbackRate: 1 }); } catch (e) {} }
+  if ("mediaSession" in navigator && navigator.mediaSession.setPositionState && typeof d === "number" && isFinite(d) && d > 0 && typeof cur === "number" && isFinite(cur) && cur >= 0 && cur <= d) { try { navigator.mediaSession.setPositionState({ duration: d, position: cur, playbackRate: (audio && audio.playbackRate > 0 && isFinite(audio.playbackRate)) ? audio.playbackRate : 1 }); } catch (e) {} } // v2.2: NaN/Infinity ya position>duration pe iOS lock-screen controls hata deta hai
   if (Date.now() - lastPosSave > 3000) { lastPosSave = Date.now(); savePos(); } // resume point (saved only once a song is really loaded)
 }
 function highlightRows() { const id = queue[qi] && queue[qi].id; document.querySelectorAll("#view .row").forEach(r => r.classList.toggle("playing", r.dataset.id === id)); }

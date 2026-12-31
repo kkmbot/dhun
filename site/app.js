@@ -743,7 +743,7 @@ async function ytFallback(t, my, startAt, autoplay) {
   if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   return playYtAudio(t, ytid, my, startAt, autoplay, window.DhunYtNative ? 0 : 2);
 }
-// step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 server dobara · 4 Invidious/Piped · 5 skip
+// step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 server dobara · 4 Invidious/Piped · 5 JioSaavn version · 6 skip
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
@@ -751,8 +751,13 @@ async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (step <= 1) { try { url = await window.DhunYtNative.resolve(ytid, step === 1); } catch (e) { url = ""; } if (my !== loadToken) return; if (!url) step = 2; }
   if (step === 3) { await new Promise(r => setTimeout(r, 3000)); if (my !== loadToken) return; } // server 10s me jawab na de to bhi peeche extract chalta rehta hai — ek baar aur (ab cache se turant)
   if (step === 2 || step === 3) url = (window.DHUN_API || "") + "/api/yt/stream?id=" + encodeURIComponent(ytid) + (step === 3 ? "&r=1" : "");
-  if (step === 4) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else step = 5; }
-  if (step >= 5 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  if (step === 4) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else return playYtAudio(t, ytid, my, startAt, autoplay, 5); }
+  if (step === 5) { // YouTube se bilkul na chale to skip se pehle wahi gaana JioSaavn pe (original/doosra version)
+    let m = null; try { m = (await api("/api/ytmatch?loose=1&title=" + encodeURIComponent(t.title || "") + "&artist=" + encodeURIComponent(t.artist || "") + "&dur=" + (t.dur || 0))).track; } catch (e) {}
+    if (my !== loadToken) return;
+    if (m && m.url) { url = m.url; status("YouTube version abhi nahi chal raha — JioSaavn wala chala raha hoon"); setTimeout(() => my === loadToken && status(""), 4000); }
+  }
+  if (step >= 6 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   const nextStep = step + 1;
   let failed = false;
   const fail = () => { if (failed || my !== loadToken) return; failed = true; clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };

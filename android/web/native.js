@@ -7,6 +7,14 @@
   window.DHUN_NATIVE = true;
   window.DHUN_API = API;
   var P = C.Plugins;
+  // v2.2 Layer 2: YouTube audio-only phone par (NewPipeExtractor, YtAudio plugin). app.js -> DhunYtNative.resolve(id, fresh) -> local audio URL
+  try {
+    if (C.isPluginAvailable && C.isPluginAvailable("YtAudio") && P.YtAudio) {
+      window.DhunYtNative = {
+        resolve: function (id, fresh) { return P.YtAudio.resolve({ id: String(id), fresh: !!fresh }).then(function (r) { return (r && r.url) || ""; }); }
+      };
+    }
+  } catch (e) {}
 
   // 1) "/api/..." calls go to the live server. POSTs are sent as text/plain so no CORS preflight is needed.
   var origFetch = window.fetch.bind(window);

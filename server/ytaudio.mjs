@@ -15,17 +15,91 @@ const CHUNK = 4 * 1024 * 1024; // upstream bounded ranges (googlevideo bina rang
 const MAX_PROCS = 3;
 const PROXY = process.env.YT_PROXY_URL || process.env.YT_PROXY || ""; // http(s):// ya socks5:// residential proxy — yt-dlp aur googlevideo bytes dono isi se
 const DEADLINE = Number(process.env.YT_TIMEOUT_MS || 10000); // naya gaana itni der me na nikle to turant saaf error (player agle step pe), extraction peeche chalta rehta hai
-let upDispatcher = null, upFetchImpl = null;
-async function proxyFetch() {
-  if (upFetchImpl) return upFetchImpl;
-  if (!PROXY) return (upFetchImpl = fetch);
-  try { const u = await import("undici"); upDispatcher = /^socks5h?:/i.test(PROXY) ? new u.Socks5ProxyAgent(PROXY) : new u.ProxyAgent(PROXY); upFetchImpl = (url, o) => u.fetch(url, { ...o, dispatcher: upDispatcher }); }
-  catch (e) { console.warn("[yt] proxy agent failed:", e.message); upFetchImpl = fetch; }
-  return upFetchImpl;
+// YT_WARP=1: Cloudflare WARP (free, bina account): wgcf + wireproxy -> socks5 127.0.0.1:40000, IPv6-only, bot-check pe naya account.
+// Kabhi chalta hai, par WARP IP bhi jaldi flag ho jaate hain — isliye default band; pakka hal YT_PROXY_URL (residential) hai.
+const WARP_PORT = Number(process.env.YT_WARP_PORT || 40000);
+const WGCF_VER = "2.3.1", WP_VER = "1.1.3";
+const proxyUrl = () => PROXY || (st.warp === "on" ? `socks5://127.0.0.1:${WARP_PORT}` : "");
+const fetchers = new Map();
+async function fetchFor(px) {
+  if (!px) return fetch;
+  if (fetchers.has(px)) return fetchers.get(px);
+  let f = fetch;
+  try { const u = await import("undici"); const d = /^socks5h?:/i.test(px) ? new u.Socks5ProxyAgent(px) : new u.ProxyAgent(px); f = (url, o) => u.fetch(url, { ...o, dispatcher: d }); }
+  catch (e) { console.warn("[yt] proxy agent failed:", e.message); }
+  fetchers.set(px, f); return f;
+}
+let warpBackoff = 3000, WARPDIR = "", warpChild = null, warpRotating = null, warpLastRotate = 0, botStreak = 0;
+async function ensureWarp() {
+  if (PROXY || process.env.YT_WARP !== "1") { st.warp = PROXY ? "off (proxy)" : "off"; return; } // opt-in: WARP IP bhi jaldi bot-check ho jaate hain (2027-01-01 test)
+  const a = process.arch === "arm64" ? "arm64" : "amd64";
+  WARPDIR = path.join(TOOLS, "warp"); fs.mkdirSync(WARPDIR, { recursive: true });
+  st.warp = "setup";
+  const wgcf = path.join(WARPDIR, "wgcf"), wp = path.join(WARPDIR, "wireproxy");
+  if (!fs.existsSync(wgcf)) { await download(`https://github.com/ViRb3/wgcf/releases/download/v${WGCF_VER}/wgcf_${WGCF_VER}_linux_${a}`, wgcf); fs.chmodSync(wgcf, 0o755); }
+  if (!fs.existsSync(wp)) { const t = path.join(WARPDIR, "wp.tgz"); await download(`https://github.com/windtf/wireproxy/releases/download/v${WP_VER}/wireproxy_linux_${a}.tar.gz`, t); await run("tar", ["xzf", t, "-C", WARPDIR]); fs.unlinkSync(t); fs.chmodSync(wp, 0o755); }
+  await warpProfile();
+  startWarp();
+}
+async function warpProfile() {
+  const wgcf = path.join(WARPDIR, "wgcf");
+  if (!fs.existsSync(path.join(WARPDIR, "wgcf-account.toml"))) await run(wgcf, ["register", "--accept-tos"], { cwd: WARPDIR, timeout: 60000 });
+  if (!fs.existsSync(path.join(WARPDIR, "wgcf-profile.conf"))) await run(wgcf, ["generate"], { cwd: WARPDIR, timeout: 60000 });
+  // sirf IPv6 tunnel: WARP ka IPv4 bhi YouTube bot-check karta hai, IPv6 chalta hai (test 2027-01-01); aur yt-dlp + byte-fetch
+  // ek hi IP family se jaayein warna googlevideo URL (ip= bound) 403 deta. YT_WARP_FAMILY=4 se IPv4.
+  const V6 = process.env.YT_WARP_FAMILY !== "4";
+  const prof = fs.readFileSync(path.join(WARPDIR, "wgcf-profile.conf"), "utf8").split("\n").map(l => {
+    if (/^\s*Address\s*=/.test(l)) return "Address = " + l.split("=")[1].split(",").map(x => x.trim()).filter(x => V6 ? x.includes(":") : !x.includes(":")).join(", ");
+    if (/^\s*AllowedIPs\s*=/.test(l)) return V6 ? "AllowedIPs = ::/0" : "AllowedIPs = 0.0.0.0/0";
+    if (/^\s*DNS\s*=/.test(l)) return V6 ? "DNS = 2606:4700:4700::1111, 2606:4700:4700::1001" : "DNS = 1.1.1.1, 1.0.0.1";
+    return l;
+  }).join("\n");
+  fs.writeFileSync(path.join(WARPDIR, "wg4.conf"), prof);
+  fs.writeFileSync(path.join(WARPDIR, "wp.conf"), `WGConfig = ${path.join(WARPDIR, "wg4.conf")}\n\n[Socks5]\nBindAddress = 127.0.0.1:${WARP_PORT}\n`);
+}
+function startWarp() {
+  const p = warpChild = spawn(path.join(WARPDIR, "wireproxy"), ["-s", "-c", path.join(WARPDIR, "wp.conf")], { cwd: WARPDIR, stdio: ["ignore", "ignore", "pipe"] });
+  st.warp = "starting"; st.warpPid = p.pid;
+  p.stderr.on("data", d => { const s = String(d).trim(); if (/error/i.test(s)) st.warpErr = s.slice(-200); });
+  p.on("exit", code => { if (p.rotated) return; st.warp = "down (exit " + code + ")"; setTimeout(startWarp, warpBackoff); warpBackoff = Math.min(warpBackoff * 2, 300000); });
+  setTimeout(checkWarp, 3000);
+}
+// WARP ka har account/IP YouTube pe nahi chalta: probe gaana bot-check de to naya WARP account (naya IP) — max 8 baar/ghanta
+const PROBE_ID = process.env.YT_PROBE_ID || "kJQP7kiw5Fk";
+async function warpProbe() {
+  try { await run(YTDLP, ["--proxy", `socks5h://127.0.0.1:${WARP_PORT}`, "--skip-download", "--no-warnings", "-q", "--print", "id", "--socket-timeout", "15", "--plugin-dirs", PLUG, "--js-runtimes", "node:" + process.execPath, "--extractor-args", `youtubepot-bgutilhttp:base_url=http://127.0.0.1:${BG_PORT}`, "--extractor-args", "youtube:player_client=tv_simply", "-f", "bestaudio[ext=m4a]/140/bestaudio", "https://www.youtube.com/watch?v=" + PROBE_ID], { timeout: 60000 }); return true; }
+  catch (e) { const m = String(e.stderr || e.message || e); st.warpErr = m.split("\n").filter(l => /ERROR/.test(l)).pop() || m.slice(-200); return !/not a bot|sign in|LOGIN_REQUIRED|Failed to extract any player/i.test(m); }
+}
+function rotateWarp(why) {
+  if (warpRotating || PROXY || !WARPDIR) return warpRotating;
+  warpRotating = (async () => {
+    for (let i = 0; i < 8; i++) {
+      if ((st.warpRot || 0) >= 8 && Date.now() - warpLastRotate < 3600e3) break;
+      if (Date.now() - warpLastRotate > 3600e3) st.warpRot = 0;
+      if (i > 0 || why !== "probe-ok-skip") {
+        log("warp rotate:", why);
+        st.warp = "rotating"; st.warpRot = (st.warpRot || 0) + 1; warpLastRotate = Date.now();
+        if (warpChild) { warpChild.rotated = true; try { warpChild.kill(); } catch {} }
+        for (const f of ["wgcf-account.toml", "wgcf-profile.conf"]) { try { fs.unlinkSync(path.join(WARPDIR, f)); } catch {} }
+        await warpProfile(); startWarp(); await new Promise(r => setTimeout(r, 5000)); await checkWarp();
+      }
+      if (st.warp === "on" && await warpProbe()) { st.warpOkAt = Date.now(); botStreak = 0; neg.clear(); log("warp ok"); break; }
+      why = "probe bot-check";
+    }
+  })().catch(e => { st.warpErr = String(e.message || e).slice(0, 200); }).finally(() => { warpRotating = null; });
+  return warpRotating;
+}
+
+async function checkWarp() {
+  try {
+    const f = await fetchFor(`socks5://127.0.0.1:${WARP_PORT}`);
+    const r = await f("https://www.cloudflare.com/cdn-cgi/trace", { signal: AbortSignal.timeout(10000) });
+    const t = await r.text(); st.warp = /warp=(on|plus)/.test(t) ? "on" : "no-warp"; warpBackoff = 3000;
+  } catch (e) { st.warp = "check failed"; st.warpErr = String(e.message || e).slice(0, 200); }
 }
 
 let TOOLS = "", YTDLP = "", PLUG = "", BGDIR = "";
-const st = { ready: false, step: "init", ytdlp: "", bg: "down", bgPid: 0, lastErr: "", lastOk: 0, resolves: 0, fails: 0 };
+const st = { ready: false, step: "init", ytdlp: "", bg: "down", bgPid: 0, warp: "off", lastErr: "", lastOk: 0, resolves: 0, fails: 0 };
 const cache = new Map(); // id -> { url, headers, size, mime, exp }
 const inflight = new Map();
 let procs = 0; const waiters = [];
@@ -95,6 +169,7 @@ export async function ytSetup(dataDir) {
       try { const f = path.join(TOOLS, "cookies.txt"); fs.writeFileSync(f, Buffer.from(process.env.YT_COOKIES_B64, "base64")); fs.chmodSync(f, 0o600); process.env.YT_COOKIES_FILE = f; st.cookies = true; } catch (e) { log("cookies:", e.message); }
     }
     await ensureYtdlp(); await ensurePlugin();
+    try { await ensureWarp(); setTimeout(async () => { await checkWarp(); if (st.warp === "on" && !(await warpProbe())) rotateWarp("startup probe"); else if (st.warp === "on") st.warpOkAt = Date.now(); }, 6000); } catch (e) { st.warp = "failed"; st.warpErr = String(e.stderr || e.message || e).slice(-200); log("warp:", st.warpErr); }
     try { await ensureBgServer(); startBg(); } catch (e) { st.lastErr = "bgutil setup: " + (e.stderr || e.message || e).toString().slice(-300); log(st.lastErr); }
     st.ready = true; st.step = "ready";
     log("ready", st.ytdlp, "bgutil", BG_VER);
@@ -105,16 +180,18 @@ export async function ytSetup(dataDir) {
 // ---- extraction ------------------------------------------------------------------------------
 const validId = id => /^[A-Za-z0-9_-]{11}$/.test(id || "");
 // Datacenter IP par "Sign in to confirm you're not a bot" aaye to doosre YouTube clients se ek-ek baar (PO token sab me chalta hai)
-const ALT_CLIENTS = (process.env.YT_ALT_CLIENTS || "tv_simply;web_safari,mweb").split(";").map(x => x.trim()).filter(Boolean);
-let goodClient = ""; // jo client abhi chal raha hai, agli baar pehle wahi
+const ALT_CLIENTS = (process.env.YT_ALT_CLIENTS || "web_safari,mweb").split(";").map(x => x.trim()).filter(Boolean);
+let goodClient = null; // jo client abhi chal raha hai, agli baar pehle wahi
 async function extract(id) {
   if (!st.ready) throw new Error("yt tools not ready (" + st.step + ")");
-  const order = [goodClient || process.env.YT_PLAYER_CLIENTS || "", ...ALT_CLIENTS].filter((c, i, l) => l.indexOf(c) === i);
+  // tv_simply + PO token: WARP/datacenter pe bhi bytes 206 dete hain; default (TVHTML5 bina pot) ke URL pe googlevideo 403 (2027-01-01)
+  const order = [goodClient, process.env.YT_PLAYER_CLIENTS, "tv_simply", "", ...ALT_CLIENTS].filter(c => c !== undefined && c !== null).filter((c, i, l) => l.indexOf(c) === i);
   let last;
   for (const pc of order) {
     try { const v = await extractWith(id, pc); goodClient = pc; st.client = pc || "default"; return v; }
     catch (e) { last = e; if (!/not a bot|sign in|LOGIN_REQUIRED|Failed to extract any player|403|unavailable/i.test(String(e.message))) break; }
   }
+  if (/not a bot|sign in|LOGIN_REQUIRED/i.test(String(last && last.message)) && st.warp === "on" && !PROXY && ++botStreak >= 2 && Date.now() - warpLastRotate > 120e3) { botStreak = 0; rotateWarp("bot-check streak"); }
   throw last;
 }
 async function extractWith(id, pc) {
@@ -130,7 +207,7 @@ async function extractWith(id, pc) {
     ];
     if (pc) args.push("--extractor-args", "youtube:player_client=" + pc);
     if (process.env.YT_COOKIES_FILE && fs.existsSync(process.env.YT_COOKIES_FILE)) args.push("--cookies", process.env.YT_COOKIES_FILE);
-    if (PROXY) args.push("--proxy", PROXY);
+    const px = proxyUrl(); if (px) args.push("--proxy", PROXY ? px : px.replace(/^socks5:/, "socks5h:")); // WARP: DNS bhi tunnel ke andar (v6-only)
     args.push("https://www.youtube.com/watch?v=" + id);
     let out;
     try { out = await run(YTDLP, args, { timeout: 60000 }); }
@@ -140,7 +217,17 @@ async function extractWith(id, pc) {
     if (!f.url || (f.vcodec && f.vcodec !== "none")) throw new Error("no audio-only format");
     let exp = Date.now() + 5 * 3600e3;
     try { const e = Number(new URL(f.url).searchParams.get("expire")) * 1000; if (e) exp = Math.min(exp, e - 10 * 60e3); } catch {}
-    const v = { url: f.url, headers: f.http_headers || j.http_headers || {}, size: Number(f.filesize || 0) || 0, mime: f.ext === "m4a" || /mp4a/.test(f.acodec || "") ? "audio/mp4" : "audio/webm", exp, dur: j.duration || 0 };
+    const v = { url: f.url, headers: f.http_headers || j.http_headers || {}, size: Number(f.filesize || 0) || 0, mime: f.ext === "m4a" || /mp4a/.test(f.acodec || "") ? "audio/mp4" : "audio/webm", exp, dur: j.duration || 0, px };
+    // bytes sach me milte hain? (kuch clients ke URL pe googlevideo 403 deta hai) — nahi to agla client
+    try {
+      const r = await upFetch(v, 0, 0, AbortSignal.timeout(8000)); const cr = r.headers.get("content-range") || ""; try { r.body && r.body.cancel(); } catch {}
+      if (r.status === 403) throw new Error("googlevideo 403 (" + (pc || "default") + ")");
+      const m = /\/(\d+)\s*$/.exec(cr); if (m) v.size = Number(m[1]);
+      if (v.size > 1200000) { // GVS PO token ke bina sirf pehla ~1 MiB milta hai — door ka byte bhi check
+        const off = Math.min(v.size - 1, 1500000); const r2 = await upFetch(v, off, off, AbortSignal.timeout(8000)); try { r2.body && r2.body.cancel(); } catch {}
+        if (r2.status === 403) throw new Error("googlevideo 403 after 1MiB (" + (pc || "default") + ")");
+      }
+    } catch (e) { if (/403/.test(String(e.message))) throw e; }
     st.resolves++; st.lastOk = Date.now();
     return v;
   } finally { free(); }
@@ -162,7 +249,7 @@ function upHeaders(v, range) {
   h["accept-encoding"] = "identity"; if (range) h.range = range;
   return h;
 }
-async function upFetch(v, from, to, signal) { const f = await proxyFetch(); return f(v.url, { headers: upHeaders(v, `bytes=${from}-${to}`), signal, redirect: "follow" }); }
+async function upFetch(v, from, to, signal) { const f = await fetchFor(v.px); return f(v.url, { headers: upHeaders(v, `bytes=${from}-${to}`), signal, redirect: "follow" }); }
 async function totalSize(id, v) {
   if (v.size > 0) return v.size;
   const r = await upFetch(v, 0, 0); const cr = r.headers.get("content-range") || ""; try { r.body && r.body.cancel(); } catch {}
@@ -179,7 +266,7 @@ export async function ytHandle(req, res) {
   const u = new URL(req.url || "/", "http://x");
   if (u.pathname === "/api/yt/status") {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...CORS });
-    res.end(JSON.stringify({ ...st, bgutil: BG_VER, cached: cache.size, proxy: !!PROXY, deadlineMs: DEADLINE, lastOk: st.lastOk ? new Date(st.lastOk).toISOString() : "" }));
+    res.end(JSON.stringify({ ...st, bgutil: BG_VER, cached: cache.size, proxy: !!PROXY, via: proxyUrl() ? (PROXY ? "proxy" : "warp") : "direct", deadlineMs: DEADLINE, lastOk: st.lastOk ? new Date(st.lastOk).toISOString() : "" }));
     return true;
   }
   if (u.pathname !== "/api/yt/stream") return false;

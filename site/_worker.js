@@ -535,29 +535,32 @@ function ymTitleScore(a, b) {
   const A = ymToks(a), B = ymToks(b); let n = 0; for (const w of A) if (B.has(w)) n++;
   return n / Math.max(1, Math.min(A.size, B.size)) * (Math.min(A.size, B.size) / Math.max(A.size, B.size) > 0.5 ? 1 : 0.8);
 }
-async function ytSaavnMatch(title, artist, dur) {
+async function ytSaavnMatch(title, artist, dur, loose) { // loose: YouTube-only cover/remix chal hi na paaye to wahi gaana JioSaavn pe (original) — skip se behtar
   let t = String(title || ""), a = String(artist || "").split(/,|&| x | and |feat\.?|ft\.?/i)[0].trim();
   const dash = /^(.{2,60}?)\s+[-\u2013\u2014|]\s+(.{2,})$/.exec(t); // "Artist - Title" style video titles
   if (dash && (!a || ymNorm(dash[1]).includes(ymNorm(a)) || ymNorm(a).includes(ymNorm(dash[1])))) { a = a || dash[1]; t = dash[2]; }
   else if (dash && /music|records|series|films?|entertainment|vevo|official|studios?|label|media|productions?|channel/i.test(a)) { a = dash[1]; t = dash[2]; } // "Arijit Singh - Channa Mereya" upload by a label channel
   const want = ymTags(title).sort().join("|");
-  const ck = "ym:" + ymClean(t) + "|" + ymNorm(a) + "|" + Math.round((+dur || 0) / 5) + "|" + want; const hit = memGet(ck); if (hit !== null) return hit || null;
+  const ck = (loose ? "yml:" : "ym:") + ymClean(t) + "|" + ymNorm(a) + "|" + Math.round((+dur || 0) / 5) + "|" + want; const hit = memGet(ck); if (hit !== null) return hit || null;
   const qs = [`${ymClean(t)} ${a}`.trim(), ymClean(t)].filter((q, i, l) => q && l.indexOf(q) === i);
   let best = null, bestS = 0;
   for (const q of qs) {
     let list = []; try { list = await svSearch(q, 12); } catch (e) {}
     for (const c of list) {
       if (!c || !c.url) continue;
-      if (ymTags(c.title + " " + (c.album || "")).filter(k => k !== "dj").sort().join("|") !== want.split("|").filter(k => k && k !== "dj").join("|")) continue; // version same
-      const ts = ymTitleScore(t, c.title); if (ts < 0.7) continue;
+      const ctags = ymTags(c.title + " " + (c.album || "")).filter(k => k !== "dj").sort().join("|");
+      if (!loose && ctags !== want.split("|").filter(k => k && k !== "dj").join("|")) continue; // version same
+      const ts = ymTitleScore(t, c.title); if (ts < (loose ? 0.8 : 0.7)) continue;
       const ca = ymNorm(c.artist), an = ymNorm(a);
       const as = !an ? 0.5 : (ca.includes(an) || (an.length > 3 && an.split(" ").filter(w => w.length > 2).some(w => ca.includes(w)))) ? 1 : 0;
-      if (an && !as) continue;
-      let ds = 0.5; if (+dur > 0 && c.dur > 0) { const d = Math.abs(c.dur - dur); if (d > 15) continue; ds = 1 - d / 30; } else if (ts < 0.9 || as < 1) continue;
+      if (an && !as && !loose) continue;
+      let ds = 0.5;
+      if (loose) ds = ctags ? 0 : 1; // loose: original version upar
+      else if (+dur > 0 && c.dur > 0) { const d = Math.abs(c.dur - dur); if (d > 15) continue; ds = 1 - d / 30; } else if (ts < 0.9 || as < 1) continue;
       const sc = ts * 2 + as + ds;
       if (sc > bestS) { bestS = sc; best = c; }
     }
-    if (best) break;
+    if (best && !(loose && ymTags(best.title + " " + (best.album || "")).filter(k => k !== "dj").length)) break;
   }
   memSet(ck, best || 0, best ? 6 * 3600 : 1800);
   return best;
@@ -2352,7 +2355,7 @@ export default {
         return J({ track: t }, 200, t ? 3600 : 0);
       }
       if (p === "/api/ytmatch") { // v2.2 Layer 1: YouTube track -> JioSaavn copy (sirf pakka match) ?title=&artist=&dur=
-        let t = null; try { t = await ytSaavnMatch(u.searchParams.get("title") || q, u.searchParams.get("artist") || "", +u.searchParams.get("dur") || 0); } catch (e) {}
+        let t = null; try { t = await ytSaavnMatch(u.searchParams.get("title") || q, u.searchParams.get("artist") || "", +u.searchParams.get("dur") || 0, u.searchParams.get("loose") === "1"); } catch (e) {}
         return J({ track: t }, 200, t ? 3600 : 600);
       }
       if (p === "/api/song") { let t = null; try { t = await svSong(id); } catch (e) {} return J({ track: t }); }
