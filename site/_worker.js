@@ -188,7 +188,73 @@ function svTrack(x) {
   return { id: x.id, src: "saavn", title: ent(x.title || x.song), artist: pa.slice(0, 3).join(", ") || sub, album: ent(m.album || ""), dur: +m.duration || 0, thumb: (x.image || "").replace(/(150x150|50x50)/, "500x500"), url, lang: x.language || "", ...(String(x.explicit_content) === "1" ? { ex: 1 } : {}) }; // v2.0.0: explicit flag (Settings me filter)
 }
 const svList = a => (a || []).map(svTrack).filter(Boolean);
-async function svSearch(q, n = 40) { const j = await sv("search.getResults", { q, n: String(n), p: "1" }); return svList(j.results); }
+// v2.2.1: JioSaavn ka android ctx ab artist topSongs khaali deta hai — web6dot0 se dobara (artist page, radio, search sab)
+async function svArtistPage(params) {
+  const cnt = r => { const t = r && r.topSongs; return (Array.isArray(t) ? t : (t && t.songs) || []).length; };
+  let r = await sv("artist.getArtistPageDetails", params, "android").catch(() => null);
+  if (!cnt(r)) { const r2 = await sv("artist.getArtistPageDetails", params, "web6dot0").catch(() => null); if (r2 && (cnt(r2) || !r)) r = r2; }
+  return r;
+}
+async function svSearchRaw(q, n = 40) { const j = await sv("search.getResults", { q, n: String(n), p: "1" }); return svList(j.results); }
+// v2.2.1: JioSaavn ka search.getResults khaali (total:0) de to album + playlist + artist search se gaane nikaalo — wahi helper
+// /api/search, Layer-1 YouTube->JioSaavn match, radio, shelves sab chalata hai. Ranking: query ke shabd title/artist/album me,
+// original album/film track upar, lofi/remix/slowed/8D… neeche (jab tak query me wahi shabd na ho).
+async function svSearch(q, n = 40) {
+  let raw = []; try { raw = await svSearchRaw(q, n); } catch (e) {}
+  if (raw.length) return raw;
+  return svSearchAlt(q, n);
+}
+const SA_TAGS = /\b(lo-?fi|remix|remixed|slowed|reverb|sped up|8d|mashup|cover|karaoke|instrumental|nightcore|bass boosted|reprise|unplugged)\b/i;
+const saNorm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").replace(/\s+/g, " ").trim();
+async function svSearchAlt(q, n = 40) {
+  const qn = saNorm(q); if (!qn) return [];
+  const k = "salt:" + qn + ":" + n; const h = memGet(k); if (h) return h;
+  const [al, pl, ar, ac, yt] = await Promise.all([
+    sv("search.getAlbumResults", { q, n: "5", p: "1" }).catch(() => null),
+    sv("search.getPlaylistResults", { q, n: "3", p: "1" }).catch(() => null),
+    sv("search.getArtistResults", { q, n: "2", p: "1" }).catch(() => null),
+    sv("autocomplete.get", { query: q }).catch(() => null),
+    searchYTM(q, "songs").catch(() => []), // YouTube Music ka search chalu hai: asli gaana kaun sa hai (title/artist/duration) wahan se pata chalta hai
+  ]);
+  const ids = (r, m) => ((r && r.results) || []).map(x => x && x.id).filter(Boolean).slice(0, m);
+  const songsOf = r => { const t = r && r.topSongs; return (Array.isArray(t) ? t : (t && t.songs)) || []; };
+  const acAlb = ((ac && ac.albums && ac.albums.data) || []).map(x => x && x.id).filter(Boolean);
+  const albIds = [...new Set([...acAlb.slice(0, 2), ...ids(al, 4)])].slice(0, 5);
+  const ytTop = (yt || []).slice(0, 3);
+  const ytQs = [...new Set(ytTop.slice(0, 2).flatMap(x => { const a = String(x.artist || "").split(/,|&| x | and /i)[0].trim(); return [String(x.album || x.title || "").slice(0, 80), `${ymClean(x.title)} ${a}`.trim()]; }).filter(Boolean))].slice(0, 3);
+  const ytAlb = await Promise.all(ytQs.map(yq => sv("search.getAlbumResults", { q: yq, n: "3", p: "1" }).then(r => ids(r, 2)).catch(() => [])));
+  const ytAlbIds = [...new Set(ytAlb.flat())].filter(id => !albIds.includes(id)).slice(0, 4);
+  const artistPage = id => svArtistPage({ artistId: id, page: "0", category: "", sort_order: "", n_song: "50", n_album: "0" });
+  const groups = await Promise.all([
+    ...ytAlbIds.map(id => sv("content.getAlbumDetails", { albumid: id }).then(d => ({ kind: "yt", list: (d && d.list) || [] })).catch(() => null)),
+    ...albIds.map(id => sv("content.getAlbumDetails", { albumid: id }).then(d => ({ kind: "album", list: (d && d.list) || [] })).catch(() => null)),
+    ...ids(pl, 2).map(id => sv("playlist.getDetails", { listid: id, n: "50", p: "1" }).then(d => ({ kind: "playlist", list: (d && d.list) || [] })).catch(() => null)),
+    ...ids(ar, 1).map(id => artistPage(id).then(d => ({ kind: "artist", list: songsOf(d) })).catch(() => null)),
+  ]);
+  const qt = qn.split(" ").filter(w => w.length > 1), wantTag = SA_TAGS.test(q);
+  const seen = new Set(), keys = new Set(), out = [];
+  let ord = 0;
+  for (const g of groups) {
+    if (!g) continue;
+    for (const t of svList(g.list)) {
+      if (!t || seen.has(t.id)) continue; seen.add(t.id);
+      const kk = saNorm(t.title) + "|" + saNorm(String(t.artist).split(",")[0]); if (keys.has(kk)) continue; keys.add(kk);
+      const ti = saNorm(t.title), ai = saNorm(t.artist), bi = saNorm(t.album);
+      let sc = 0; for (const w of qt) { if (ti.includes(w)) sc += 3; if (ai.includes(w)) sc += 1.5; if (bi.includes(w)) sc += 1; }
+      if (ti === qn || ti.startsWith(qn + " ")) sc += 4;
+      if (!wantTag && SA_TAGS.test(t.title + " " + t.album)) sc -= 6;
+      if (g.kind === "album" && !SA_TAGS.test(t.album)) sc += 0.5; // original album / film
+      const yi = ytTop.findIndex(y => ymTitleScore(y.title, t.title) >= 0.8 && (!y.dur || !t.dur || Math.abs(y.dur - t.dur) <= 15)); // YouTube Music ka top result = asli gaana
+      if (yi >= 0) { sc += 8 - yi * 2; const ya = saNorm(String(ytTop[yi].artist || "").split(/,|&/)[0]); if (ya && ai.includes(ya)) sc += 3; }
+      if (g.kind === "yt" && yi < 0 && sc < 3) continue; // artist ke baaki gaane jo query se match nahi karte
+      out.push({ t, sc, o: ord++ });
+    }
+  }
+  out.sort((a, b) => (b.sc - a.sc) || (a.o - b.o));
+  const items = out.filter(x => x.sc > 0 || out.length < 5).slice(0, n).map(x => x.t);
+  memSet(k, items, items.length ? 1800 : 120);
+  return items;
+}
 async function svPlaylistByQuery(q, n = 25) {
   const pr = await sv("search.getPlaylistResults", { q, n: "3", p: "1" });
   for (const pl of (pr.results || []).slice(0, 2)) {
@@ -238,7 +304,7 @@ async function svArtist(id, ctx) {
   const k = "ar2:" + id; const h = memGet(k); if (h) return h;
   const ck = new Request("https://dhun-13e3b1.92.4.67.188.sslip.io/__cache/ar2/" + id);
   try { const c = await caches.default.match(ck); if (c) { const j = await c.json(); if (j && Array.isArray(j.items) && j.items.length) { memSet(k, j, 1800); return j; } } } catch (e) {}
-  const page = p => sv("artist.getArtistPageDetails", { artistId: id, page: String(p), category: "", sort_order: "", n_song: "50", n_album: "0" }, "android").catch(() => null);
+  const page = p => svArtistPage({ artistId: id, page: String(p), category: "", sort_order: "", n_song: "50", n_album: "0" }).catch(() => null);
   const songsOf = r => { const t = r && r.topSongs; return (Array.isArray(t) ? t : (t && t.songs)) || []; };
   const range = (a, b) => Array.from({ length: b - a }, (_, i) => a + i);
   let pages = await Promise.all(range(0, 12).map(page));
@@ -473,6 +539,7 @@ async function ytSaavnMatch(title, artist, dur) {
   let t = String(title || ""), a = String(artist || "").split(/,|&| x | and |feat\.?|ft\.?/i)[0].trim();
   const dash = /^(.{2,60}?)\s+[-\u2013\u2014|]\s+(.{2,})$/.exec(t); // "Artist - Title" style video titles
   if (dash && (!a || ymNorm(dash[1]).includes(ymNorm(a)) || ymNorm(a).includes(ymNorm(dash[1])))) { a = a || dash[1]; t = dash[2]; }
+  else if (dash && /music|records|series|films?|entertainment|vevo|official|studios?|label|media|productions?|channel/i.test(a)) { a = dash[1]; t = dash[2]; } // "Arijit Singh - Channa Mereya" upload by a label channel
   const want = ymTags(title).sort().join("|");
   const ck = "ym:" + ymClean(t) + "|" + ymNorm(a) + "|" + Math.round((+dur || 0) / 5) + "|" + want; const hit = memGet(ck); if (hit !== null) return hit || null;
   const qs = [`${ymClean(t)} ${a}`.trim(), ymClean(t)].filter((q, i, l) => q && l.indexOf(q) === i);
@@ -559,7 +626,7 @@ async function svArtistTop(name) { // an artist's most played songs (2 pages), f
   const k = "art:" + arNorm(name); const h = memGet(k); if (h) return h;
   const l = await svArtists(name); const n = arNorm(name); const a = l.find(x => arNorm(x.name) === n) || l[0]; if (!a) return [];
   const full = memGet("ar2:" + a.id); if (full) return full.items.slice(0, 80);
-  const pages = await Promise.all([0, 1].map(p => sv("artist.getArtistPageDetails", { artistId: a.id, page: String(p), category: "", sort_order: "", n_song: "50", n_album: "0" }, "android").catch(() => null)));
+  const pages = await Promise.all([0, 1].map(p => svArtistPage({ artistId: a.id, page: String(p), category: "", sort_order: "", n_song: "50", n_album: "0" }).catch(() => null)));
   const raw = []; for (const r of pages) { const t = r && r.topSongs; for (const x of (Array.isArray(t) ? t : (t && t.songs)) || []) raw.push(x); }
   const items = dedupeSongs(svList(raw), 80); memSet(k, items, 3 * 3600); return items;
 }

@@ -13,6 +13,16 @@ const BG_PORT = Number(process.env.BGUTIL_PORT || 4416);
 const UPD_EVERY = 3 * 86400e3; // yt-dlp ko har 3 din me naya (YouTube jaldi badalta hai)
 const CHUNK = 4 * 1024 * 1024; // upstream bounded ranges (googlevideo bina range/badi range pe kabhi-kabhi 403 deta hai)
 const MAX_PROCS = 3;
+const PROXY = process.env.YT_PROXY_URL || process.env.YT_PROXY || ""; // http(s):// ya socks5:// residential proxy — yt-dlp aur googlevideo bytes dono isi se
+const DEADLINE = Number(process.env.YT_TIMEOUT_MS || 10000); // naya gaana itni der me na nikle to turant saaf error (player agle step pe), extraction peeche chalta rehta hai
+let upDispatcher = null, upFetchImpl = null;
+async function proxyFetch() {
+  if (upFetchImpl) return upFetchImpl;
+  if (!PROXY) return (upFetchImpl = fetch);
+  try { const u = await import("undici"); upDispatcher = /^socks5h?:/i.test(PROXY) ? new u.Socks5ProxyAgent(PROXY) : new u.ProxyAgent(PROXY); upFetchImpl = (url, o) => u.fetch(url, { ...o, dispatcher: upDispatcher }); }
+  catch (e) { console.warn("[yt] proxy agent failed:", e.message); upFetchImpl = fetch; }
+  return upFetchImpl;
+}
 
 let TOOLS = "", YTDLP = "", PLUG = "", BGDIR = "";
 const st = { ready: false, step: "init", ytdlp: "", bg: "down", bgPid: 0, lastErr: "", lastOk: 0, resolves: 0, fails: 0 };
@@ -120,7 +130,7 @@ async function extractWith(id, pc) {
     ];
     if (pc) args.push("--extractor-args", "youtube:player_client=" + pc);
     if (process.env.YT_COOKIES_FILE && fs.existsSync(process.env.YT_COOKIES_FILE)) args.push("--cookies", process.env.YT_COOKIES_FILE);
-    if (process.env.YT_PROXY) args.push("--proxy", process.env.YT_PROXY);
+    if (PROXY) args.push("--proxy", PROXY);
     args.push("https://www.youtube.com/watch?v=" + id);
     let out;
     try { out = await run(YTDLP, args, { timeout: 60000 }); }
@@ -152,7 +162,7 @@ function upHeaders(v, range) {
   h["accept-encoding"] = "identity"; if (range) h.range = range;
   return h;
 }
-async function upFetch(v, from, to, signal) { return fetch(v.url, { headers: upHeaders(v, `bytes=${from}-${to}`), signal, redirect: "follow" }); }
+async function upFetch(v, from, to, signal) { const f = await proxyFetch(); return f(v.url, { headers: upHeaders(v, `bytes=${from}-${to}`), signal, redirect: "follow" }); }
 async function totalSize(id, v) {
   if (v.size > 0) return v.size;
   const r = await upFetch(v, 0, 0); const cr = r.headers.get("content-range") || ""; try { r.body && r.body.cancel(); } catch {}
@@ -169,7 +179,7 @@ export async function ytHandle(req, res) {
   const u = new URL(req.url || "/", "http://x");
   if (u.pathname === "/api/yt/status") {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...CORS });
-    res.end(JSON.stringify({ ...st, bgutil: BG_VER, cached: cache.size, lastOk: st.lastOk ? new Date(st.lastOk).toISOString() : "" }));
+    res.end(JSON.stringify({ ...st, bgutil: BG_VER, cached: cache.size, proxy: !!PROXY, deadlineMs: DEADLINE, lastOk: st.lastOk ? new Date(st.lastOk).toISOString() : "" }));
     return true;
   }
   if (u.pathname !== "/api/yt/stream") return false;
@@ -181,7 +191,8 @@ export async function ytHandle(req, res) {
   const ac = new AbortController(); let closed = false;
   res.on("close", () => { closed = true; ac.abort(); });
   try {
-    let v = await resolve(id, false), total;
+    const quick = p => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error("timeout"), { code: 504 })), DEADLINE))]);
+    let v = await quick(resolve(id, false)), total;
     try { total = await totalSize(id, v); } catch (e) { if (e.code !== 403) throw e; v = await resolve(id, true); total = await totalSize(id, v); }
     const rh = String(req.headers.range || "");
     let start = 0, end = total - 1, partial = false;
@@ -224,6 +235,6 @@ export async function ytHandle(req, res) {
       pos += got;
     }
     res.end();
-  } catch (e) { if (!closed) jsonErr(res, 502, "yt: " + String(e.message || e).slice(0, 200)); }
+  } catch (e) { if (!closed) jsonErr(res, e.code === 504 ? 504 : 502, "yt: " + String(e.message || e).slice(0, 200)); }
   return true;
 }
