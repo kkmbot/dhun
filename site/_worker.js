@@ -420,7 +420,8 @@ async function bkDump(env) {
   const pick = rs => rs.filter(r => ids.has(Number(r.chat_id != null ? r.chat_id : r.cid)));
   const udata = pick(await all("SELECT * FROM udata")), dls = pick(await all("SELECT * FROM dls"));
   let fol = []; try { fol = pick(await all("SELECT * FROM fol")); } catch (e) {}
-  return { kind: "dhun-backup", v: 1, at: Date.now(), tables: { people, users, udata, dls, fol } };
+  let csongs = []; try { csongs = await all("SELECT * FROM csongs"); } catch (e) {} // v2.2.2: admin ke add kiye gaane bhi backup me
+  return { kind: "dhun-backup", v: 1, at: Date.now(), tables: { people, users, udata, dls, fol, csongs } };
 }
 const gz = async str => new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 const gunz = async buf => await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
@@ -430,14 +431,14 @@ async function tgBackup(env, why) {
   bkBusy = true;
   try {
     const d = await db(env); const data = await bkDump(env); const T = data.tables;
-    const json = JSON.stringify(data), sig = String(json.length) + ":" + T.udata.reduce((a, r) => a + (r.rev || 0), 0) + ":" + T.dls.length + ":" + T.users.length + ":" + T.fol.length;
+    const json = JSON.stringify(data), sig = String(json.length) + ":" + T.udata.reduce((a, r) => a + (r.rev || 0), 0) + ":" + T.dls.length + ":" + T.users.length + ":" + T.fol.length + ":" + (T.csongs || []).length;
     if (why === "auto" && !T.people.length && !T.users.length) return { ok: true, skipped: "empty" }; // khali DB ka backup kabhi purane achhe backup ko replace na kare
     if (why === "auto" && (await kvGet(d, "bk:sig")) === sig && Date.now() - Number((await kvGet(d, "bk:at")) || 0) < BK_MAX) { await kvSet(d, "bk:chk", Date.now()); return { ok: true, skipped: "no change" }; }
     const day = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
     const fd = new FormData();
     fd.append("chat_id", String(TG_GROUP));
     fd.append("document", new Blob([await gz(json)], { type: "application/gzip" }), `dhun-backup-${day.replace(/[ :]/g, "-")}.json.gz`);
-    fd.append("caption", `🗄️ #dhun_backup ${day} IST (${why || "auto"})\n👥 ${T.people.length} connected · 🔗 ${T.users.length} links · ❤️ ${T.udata.length} libraries · ⬇️ ${T.dls.length} downloads · ⭐ ${T.fol.length} follows`);
+    fd.append("caption", `🗄️ #dhun_backup ${day} IST (${why || "auto"})\n👥 ${T.people.length} connected · 🔗 ${T.users.length} links · ❤️ ${T.udata.length} libraries · ⬇️ ${T.dls.length} downloads · ⭐ ${T.fol.length} follows · 🎵 ${(T.csongs || []).length} added songs`);
     fd.append("disable_notification", "true");
     const m = await tg("sendDocument", fd, true);
     const fid = (m.document || {}).file_id; if (!fid) throw new Error("document save nahi hua");
@@ -463,6 +464,8 @@ async function tgRestore(env, fileId) {
   const out = {};
   const ins = async (t, rows) => { let n = 0; for (const row of rows || []) { const cols = Object.keys(row).filter(k => /^\w+$/.test(k)); if (!cols.length) continue; const res = await d.prepare(`INSERT OR IGNORE INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map(k => row[k])).run().catch(() => null); if (res && res.meta && res.meta.changes) n++; } return n; };
   for (const t of ["people", "users", "dls", "fol"]) out[t] = await ins(t, data.tables[t]);
+  let ncs = 0; try { await csMig(d); for (const c of data.tables.csongs || []) { if (!c.file_id) continue; const ex = await d.prepare("SELECT id FROM csongs WHERE file_id = ?").bind(c.file_id).first(); if (ex) continue; await d.prepare("INSERT INTO csongs (file_id, thumb_id, title, artist, dur, mime, bytes, at, thumb_url, sv_id, sv_state, sv_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(c.file_id, c.thumb_id || "", c.title || "", c.artist || "", c.dur || 0, c.mime || "", c.bytes || 0, c.at || Date.now(), c.thumb_url || "", c.sv_id || null, c.sv_state || null, c.sv_at || null).run(); ncs++; } } catch (e) {}
+  out.csongs = ncs;
   let nu = 0;
   for (const row of data.tables.udata || []) {
     const ex = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(row.chat_id).first();
