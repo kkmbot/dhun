@@ -456,6 +456,45 @@ async function importMerge(env, d, chatId, old) { // purana data merge: SQLite +
   if (env.MONGO) { try { await env.MONGO.putU(chatId, JSON.stringify(mL).slice(0, 400000), JSON.stringify(mP).slice(0, 1500000), JSON.stringify(mR).slice(0, 400000), 1, now); } catch (e) {} }
   return [mL.length, mP.length, mR.length];
 }
+// v2.2 Layer 1: YouTube result -> same song on JioSaavn (320kbps, no ads, no YouTube blocks). Sirf high-confidence match:
+// title + primary artist milne chahiye, duration ±15s, aur version same ho (slowed/reverb/8D/mashup/remix/cover/live… tabhi jab YouTube title me bhi ho).
+const YM_TAGS = ["slowed", "reverb", "8d", "lofi", "sped up", "nightcore", "mashup", "bass boosted", "remix", "cover", "karaoke", "instrumental", "reprise", "unplugged", "live", "acoustic", "female version", "male version", "sad version", "rap version", "dj"];
+const ymNorm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/&amp;|&quot;|&#0?39;/g, " ").replace(/lo-fi/g, "lofi").replace(/sped-up/g, "sped up").replace(/8-d/g, "8d");
+const ymTags = s => { const t = ymNorm(s); return YM_TAGS.filter(k => new RegExp("(^|[^a-z0-9])" + k.replace(/ /g, "\\s*") + "([^a-z0-9]|$)").test(t)); };
+const ymClean = s => ymNorm(s).replace(/[\(\[\{][^\)\]\}]*[\)\]\}]/g, " ").replace(/\b(official|music|lyrical|lyrics?|video|audio|full song|full video|song|hd|4k|from|feat\.?|ft\.?|with)\b.*$/g, " ").replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").replace(/\s+/g, " ").trim();
+const ymToks = s => new Set(ymClean(s).split(" ").filter(w => w.length > 1));
+function ymTitleScore(a, b) {
+  const x = ymClean(a), y = ymClean(b); if (!x || !y) return 0;
+  if (x === y) return 1; if (x.length > 3 && y.length > 3 && (x.startsWith(y) || y.startsWith(x))) return 0.9;
+  const A = ymToks(a), B = ymToks(b); let n = 0; for (const w of A) if (B.has(w)) n++;
+  return n / Math.max(1, Math.min(A.size, B.size)) * (Math.min(A.size, B.size) / Math.max(A.size, B.size) > 0.5 ? 1 : 0.8);
+}
+async function ytSaavnMatch(title, artist, dur) {
+  let t = String(title || ""), a = String(artist || "").split(/,|&| x | and |feat\.?|ft\.?/i)[0].trim();
+  const dash = /^(.{2,60}?)\s+[-\u2013\u2014|]\s+(.{2,})$/.exec(t); // "Artist - Title" style video titles
+  if (dash && (!a || ymNorm(dash[1]).includes(ymNorm(a)) || ymNorm(a).includes(ymNorm(dash[1])))) { a = a || dash[1]; t = dash[2]; }
+  const want = ymTags(title).sort().join("|");
+  const ck = "ym:" + ymClean(t) + "|" + ymNorm(a) + "|" + Math.round((+dur || 0) / 5) + "|" + want; const hit = memGet(ck); if (hit !== null) return hit || null;
+  const qs = [`${ymClean(t)} ${a}`.trim(), ymClean(t)].filter((q, i, l) => q && l.indexOf(q) === i);
+  let best = null, bestS = 0;
+  for (const q of qs) {
+    let list = []; try { list = await svSearch(q, 12); } catch (e) {}
+    for (const c of list) {
+      if (!c || !c.url) continue;
+      if (ymTags(c.title + " " + (c.album || "")).filter(k => k !== "dj").sort().join("|") !== want.split("|").filter(k => k && k !== "dj").join("|")) continue; // version same
+      const ts = ymTitleScore(t, c.title); if (ts < 0.7) continue;
+      const ca = ymNorm(c.artist), an = ymNorm(a);
+      const as = !an ? 0.5 : (ca.includes(an) || (an.length > 3 && an.split(" ").filter(w => w.length > 2).some(w => ca.includes(w)))) ? 1 : 0;
+      if (an && !as) continue;
+      let ds = 0.5; if (+dur > 0 && c.dur > 0) { const d = Math.abs(c.dur - dur); if (d > 15) continue; ds = 1 - d / 30; } else if (ts < 0.9 || as < 1) continue;
+      const sc = ts * 2 + as + ds;
+      if (sc > bestS) { bestS = sc; best = c; }
+    }
+    if (best) break;
+  }
+  memSet(ck, best || 0, best ? 6 * 3600 : 1800);
+  return best;
+}
 const MOODS = { romantic: ["romantic hindi", "love songs hindi"], sad: ["sad songs hindi", "heartbreak hindi"], party: ["party hindi", "bollywood party"], gym: ["workout hindi", "gym motivation"], bhakti: ["bhakti songs hindi", "bhajan"], lofi: ["lofi hindi", "lofi bollywood"] };
 async function svMood(m) {
   const qs = MOODS[m]; if (!qs) throw new Error("no mood");
@@ -2244,6 +2283,10 @@ export default {
       if (p === "/api/match") { // best JioSaavn track for a title (old YouTube library entries, YT-only results)
         let t = null; try { t = (await svSearch(q, 5))[0] || null; } catch (e) {}
         return J({ track: t }, 200, t ? 3600 : 0);
+      }
+      if (p === "/api/ytmatch") { // v2.2 Layer 1: YouTube track -> JioSaavn copy (sirf pakka match) ?title=&artist=&dur=
+        let t = null; try { t = await ytSaavnMatch(u.searchParams.get("title") || q, u.searchParams.get("artist") || "", +u.searchParams.get("dur") || 0); } catch (e) {}
+        return J({ track: t }, 200, t ? 3600 : 600);
       }
       if (p === "/api/song") { let t = null; try { t = await svSong(id); } catch (e) {} return J({ track: t }); }
       if (p === "/api/yt") { // last resort: find a YouTube id for a song

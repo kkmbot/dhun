@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { webcrypto } from "node:crypto";
 import { openD1 } from "./d1.mjs";
 import worker from "../site/_worker.js";
+import { ytSetup, ytHandle } from "./ytaudio.mjs"; // v2.2: YouTube audio-only proxy (Layer 3)
 
 // --- tiny Workers shims (worker code is fully self-contained) -----------------
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -133,6 +134,7 @@ const ctx = {
 // --- HTTP <-> fetch adapter -----------------------------------------------------
 const PORT = Number(process.env.PORT) || 3000;
 const server = http.createServer(async (req, res) => {
+  try { if ((req.url || "").startsWith("/api/yt/") && await ytHandle(req, res)) return; } catch (e) { if (!res.headersSent) res.writeHead(502, { "content-type": "application/json", "access-control-allow-origin": "*" }); try { res.end(JSON.stringify({ error: "yt: " + String((e && e.message) || e) })); } catch {} return; }
   let request;
   try {
     const host = req.headers.host || `localhost:${PORT}`;
@@ -172,6 +174,7 @@ const server = http.createServer(async (req, res) => {
 });
 server.requestTimeout = 120000;
 server.headersTimeout = 30000;
+if (process.env.YT_AUDIO !== "0") setTimeout(() => ytSetup(DATA_DIR).catch(() => {}), 3000); // background: tools install, server pehle se chal raha hota hai
 server.listen(PORT, () => console.log(`[dhun] listening on :${PORT} | driver=${driver} | db=${DB_FILE} | site=${SITE_DIR}`));
 
 const bye = () => { try { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); } catch { process.exit(0); } };
