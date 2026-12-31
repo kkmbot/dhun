@@ -341,7 +341,7 @@ async function apkSend(env, caption) { // Telegram ka URL-fetch kabhi fail hota 
   } catch (e) { return { ok: false, error: scrub(String(e)) }; }
 }
 // v2.1: 🗄️ Telegram backup — sirf CONNECTED users ka data (users, people, liked/playlists/recent, downloads list, follows)
-// STORAGE_CHAT_ID (storage group) me gzip JSON file (pin nahi hota). Har 6 ghante (data badla ho tab) / 24 ghante me zaroor. Admin: /backup, /restore.
+// STORAGE_CHAT_ID (storage group) me gzip JSON file (pin nahi hota). Group me hamesha ek hi (latest, sab data merged) backup — naya aate hi purana delete. Har 6 ghante (data badla ho tab) / 24 ghante me zaroor. Admin: /backup, /restore.
 // Restore sirf missing rows bharta hai (udata: jiska rev bada wahi) — kuch delete/overwrite nahi hota. Khali DB pe pehli request pe last backup (kv) se auto-restore.
 const BK_EVERY = 6 * 3600e3, BK_MAX = 24 * 3600e3;
 let bkBusy = false, bkCheckAt = 0, bkBootDone = false;
@@ -375,6 +375,9 @@ async function tgBackup(env, why) {
     fd.append("disable_notification", "true");
     const m = await tg("sendDocument", fd, true);
     const fid = (m.document || {}).file_id; if (!fid) throw new Error("document save nahi hua");
+    const oldMid = Number((await kvGet(d, "bk:mid")) || 0); // v2.1.2: group me sirf latest backup rahe — naya save hote hi purana delete
+    await kvSet(d, "bk:mid", m.message_id || 0);
+    if (oldMid && oldMid !== m.message_id) await tg("deleteMessage", { chat_id: TG_GROUP, message_id: oldMid }).catch(() => {});
     await kvSet(d, "bk:fid", fid); await kvSet(d, "bk:at", Date.now()); await kvSet(d, "bk:chk", Date.now()); await kvSet(d, "bk:sig", sig);
     return { ok: true, message_id: m.message_id, counts: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.length])) };
   } catch (e) { return { ok: false, error: scrub(String(e.message || e)) }; }
