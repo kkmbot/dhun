@@ -421,7 +421,9 @@ async function bkDump(env) {
   const udata = pick(await all("SELECT * FROM udata")), dls = pick(await all("SELECT * FROM dls"));
   let fol = []; try { fol = pick(await all("SELECT * FROM fol")); } catch (e) {}
   let csongs = []; try { csongs = await all("SELECT * FROM csongs"); } catch (e) {} // v2.2.2: admin ke add kiye gaane bhi backup me
-  return { kind: "dhun-backup", v: 1, at: Date.now(), tables: { people, users, udata, dls, fol, csongs } };
+  // v2.2.2: Recap / listening history (uh:<chat_id>) aur taste/onboarding (ut:<chat_id>) bhi — pehle backup me nahi the
+  let ukv = []; try { ukv = (await all("SELECT k, v FROM kv WHERE k LIKE 'uh:%' OR k LIKE 'ut:%'")).filter(r => ids.has(Number(String(r.k).slice(3)))); } catch (e) {}
+  return { kind: "dhun-backup", v: 1, at: Date.now(), tables: { people, users, udata, dls, fol, csongs, ukv } };
 }
 const gz = async str => new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
 const gunz = async buf => await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
@@ -438,7 +440,7 @@ async function tgBackup(env, why) {
     const fd = new FormData();
     fd.append("chat_id", String(TG_GROUP));
     fd.append("document", new Blob([await gz(json)], { type: "application/gzip" }), `dhun-backup-${day.replace(/[ :]/g, "-")}.json.gz`);
-    fd.append("caption", `🗄️ #dhun_backup ${day} IST (${why || "auto"})\n👥 ${T.people.length} connected · 🔗 ${T.users.length} links · ❤️ ${T.udata.length} libraries · ⬇️ ${T.dls.length} downloads · ⭐ ${T.fol.length} follows · 🎵 ${(T.csongs || []).length} added songs`);
+    fd.append("caption", `🗄️ #dhun_backup ${day} IST (${why || "auto"})\n👥 ${T.people.length} connected · 🔗 ${T.users.length} links · ❤️ ${T.udata.length} libraries · ⬇️ ${T.dls.length} downloads · ⭐ ${T.fol.length} follows · 🎵 ${(T.csongs || []).length} added songs · 📊 ${(T.ukv || []).filter(r => String(r.k).startsWith("uh:")).length} recaps`);
     fd.append("disable_notification", "true");
     const m = await tg("sendDocument", fd, true);
     const fid = (m.document || {}).file_id; if (!fid) throw new Error("document save nahi hua");
@@ -466,6 +468,17 @@ async function tgRestore(env, fileId) {
   for (const t of ["people", "users", "dls", "fol"]) out[t] = await ins(t, data.tables[t]);
   let ncs = 0; try { await csMig(d); for (const c of data.tables.csongs || []) { if (!c.file_id) continue; const ex = await d.prepare("SELECT id FROM csongs WHERE file_id = ?").bind(c.file_id).first(); if (ex) continue; await d.prepare("INSERT INTO csongs (file_id, thumb_id, title, artist, dur, mime, bytes, at, thumb_url, sv_id, sv_state, sv_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").bind(c.file_id, c.thumb_id || "", c.title || "", c.artist || "", c.dur || 0, c.mime || "", c.bytes || 0, c.at || Date.now(), c.thumb_url || "", c.sv_id || null, c.sv_state || null, c.sv_at || null).run(); ncs++; } } catch (e) {}
   out.csongs = ncs;
+  let nk = 0; // Recap history: merge (dono taraf ke plays), taste: naya wala
+  for (const r of data.tables.ukv || []) {
+    try {
+      const k = String(r.k || ""); if (!/^u[ht]:-?\d+$/.test(k) || !r.v) continue;
+      const ex = await kvGet(d, k);
+      if (!ex) { await kvSet(d, k, r.v); nk++; continue; }
+      if (k.startsWith("uh:")) { const m = histMerge(JSON.parse(ex), JSON.parse(r.v)); await kvSet(d, k, JSON.stringify(m)); nk++; }
+      else { const a = JSON.parse(ex), b = JSON.parse(r.v); if ((+b.at || 0) > (+a.at || 0)) { await kvSet(d, k, r.v); nk++; } }
+    } catch (e) {}
+  }
+  out.recap_taste = nk;
   let nu = 0;
   for (const row of data.tables.udata || []) {
     const ex = await d.prepare("SELECT rev FROM udata WHERE chat_id = ?").bind(row.chat_id).first();
