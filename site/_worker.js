@@ -387,7 +387,9 @@ async function tgRestore(env, fileId) {
   if (!fileId) return { ok: false, error: "koi backup nahi mila — storage group se backup file bot ko forward karo aur caption/reply me /restore likho" };
   const f = await tg("getFile", { file_id: fileId }); if (!f.file_path) return { ok: false, error: "file path nahi mila" };
   const r = await fetch(TG_FILE + f.file_path); if (!r.ok) return { ok: false, error: "download fail " + r.status };
-  const data = JSON.parse(await gunz(await r.arrayBuffer()));
+  const buf = await r.arrayBuffer(); let txt; try { txt = await gunz(buf); } catch (e) { txt = new TextDecoder().decode(buf); }
+  let data; try { data = JSON.parse(txt); } catch (e) { return { ok: false, error: "file JSON nahi hai (.json ya .json.gz bhejo)" }; }
+  if (data && data.kind !== "dhun-backup" && data.tables && data.tables.people && Array.isArray(data.tables.people.rows)) return await oldDbImport(env, d, data); // v2.1.1: purane (tab.bot) server ka full D1 export
   if (!data || data.kind !== "dhun-backup" || !data.tables) return { ok: false, error: "ye Dhun backup file nahi hai" };
   const out = {};
   const ins = async (t, rows) => { let n = 0; for (const row of rows || []) { const cols = Object.keys(row).filter(k => /^\w+$/.test(k)); if (!cols.length) continue; const res = await d.prepare(`INSERT OR IGNORE INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map(k => row[k])).run().catch(() => null); if (res && res.meta && res.meta.changes) n++; } return n; };
@@ -399,6 +401,32 @@ async function tgRestore(env, fileId) {
   }
   out.udata = nu;
   return { ok: true, from: data.at, restored: out };
+}
+// v2.1.1: purane server (dhun.sites.tab.bot) ka full D1 JSON export ("dhun-users-data-*.json") merge — admin bot ko file bhejo, caption /restore.
+// Kuch delete/overwrite nahi hota: people/users/downloads/devices/files sirf missing rows, liked/playlists/recent naye data me MERGE (dedupe), custom_songs -> csongs.
+async function oldDbImport(env, d, data) {
+  const T = data.tables, rows = t => ((T[t] || {}).rows) || [], out = {};
+  const J1 = s => { try { return Array.isArray(s) ? s : JSON.parse(s || "[]"); } catch (e) { return []; } };
+  const ins = async (t, rs, allow) => { let n = 0; for (const row of rs) { const cols = Object.keys(row).filter(k => /^\w+$/.test(k) && (!allow || allow.includes(k))); if (!cols.length) continue; const res = await d.prepare(`INSERT OR IGNORE INTO ${t} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`).bind(...cols.map(k => row[k] == null ? null : row[k])).run().catch(() => null); if (res && res.meta && res.meta.changes) n++; } return n; };
+  let np = 0;
+  for (const r of rows("people")) { if (!r.chat_id) continue; await d.prepare("INSERT INTO people (chat_id, username, name, first_at, last_seen, blocked, connected) VALUES (?,?,?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET username = COALESCE(NULLIF(people.username, ''), excluded.username), name = COALESCE(NULLIF(people.name, ''), excluded.name), first_at = MIN(COALESCE(people.first_at, excluded.first_at), excluded.first_at), last_seen = MAX(COALESCE(people.last_seen, 0), COALESCE(excluded.last_seen, 0)), connected = MAX(COALESCE(people.connected, 0), COALESCE(excluded.connected, 0))").bind(r.chat_id, r.username || "", r.name || "", r.first_at || Date.now(), r.last_seen || 0, r.blocked || 0, r.connected || 0).run(); np++; }
+  out.people = np;
+  out.users = await ins("users", rows("users"), ["code", "chat_id", "username", "name", "created", "linked"]);
+  let nu = 0;
+  for (const r of rows("udata")) { if (!r.chat_id) continue; await importMerge(env, d, r.chat_id, { liked: J1(r.liked), playlists: J1(r.playlists), recent: J1(r.recent) }); nu++; }
+  out.udata = nu;
+  out.dls = await ins("dls", rows("dls"));
+  out.files = await ins("files", rows("files"));
+  out.devices = await ins("devices", rows("devices"));
+  out.dlog = (await kvGet(d, "oldimp:at").catch(() => "")) ? 0 : await ins("dlog", rows("dlog")); // dlog me primary key nahi — sirf pehli baar
+  try { out.fol = await ins("fol", rows("fol"), ["cid", "aid", "name", "at", "pin"]); } catch (e) { out.fol = 0; }
+  let nc = 0;
+  for (const c of rows("custom_songs")) { if (!c.file_id) continue; const ex = await d.prepare("SELECT id FROM csongs WHERE file_id = ?").bind(c.file_id).first().catch(() => null); if (ex) continue; await d.prepare("INSERT INTO csongs (file_id, thumb_id, title, artist, dur, mime, bytes, at) VALUES (?,?,?,?,?,?,?,?)").bind(c.file_id, c.thumb_file_id || "", c.title || "", c.artist || "", c.dur || 0, c.mime || "audio/mpeg", 0, c.created_at || Date.now()).run().catch(() => {}); nc++; }
+  out.csongs = nc;
+  if (env.MONGO) { try { await env.MONGO.backfill(d); } catch (e) {} }
+  try { await kvSet(d, "oldimp:at", Date.now()); } catch (e) {}
+  try { tgBackup(env, "manual").catch(() => {}); } catch (e) {}
+  return { ok: true, from: Date.now(), restored: out };
 }
 function bkTick(env, ctx) { // har request pe sasta check (process me 10 min me ek baar)
   const now = Date.now(); if (!TG_TOKEN || !TG_GROUP || !env.DB || bkBusy || now - bkCheckAt < 600e3) return; bkCheckAt = now;
@@ -818,7 +846,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/admin → ➕ Add song – audio file bhejo, gaana app ki search me sabko milega (ya seedha audio bhejo → ➕ Dhun me add karo)\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/admin → ➕ Add song – audio file bhejo, gaana app ki search me sabko milega (ya seedha audio bhejo → ➕ Dhun me add karo)\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore; purane tab.bot server ka dhun-users-data-*.json bhi isi tarah merge hota hai)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
