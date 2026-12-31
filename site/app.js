@@ -743,15 +743,16 @@ async function ytFallback(t, my, startAt, autoplay) {
   if (!ytid) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   return playYtAudio(t, ytid, my, startAt, autoplay, window.DhunYtNative ? 0 : 2);
 }
-// step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 Invidious/Piped · 4 skip
+// step: 0 phone (cache) · 1 phone fresh (403 ke baad) · 2 server /api/yt/stream · 3 server dobara · 4 Invidious/Piped · 5 skip
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
   let url = "";
   if (step <= 1) { try { url = await window.DhunYtNative.resolve(ytid, step === 1); } catch (e) { url = ""; } if (my !== loadToken) return; if (!url) step = 2; }
-  if (step === 2) url = (window.DHUN_API || "") + "/api/yt/stream?id=" + encodeURIComponent(ytid);
-  if (step === 3) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else step = 4; }
-  if (step >= 4 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
+  if (step === 3) { await new Promise(r => setTimeout(r, 3000)); if (my !== loadToken) return; } // server 10s me jawab na de to bhi peeche extract chalta rehta hai — ek baar aur (ab cache se turant)
+  if (step === 2 || step === 3) url = (window.DHUN_API || "") + "/api/yt/stream?id=" + encodeURIComponent(ytid) + (step === 3 ? "&r=1" : "");
+  if (step === 4) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else step = 5; }
+  if (step >= 5 || !url) { status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   const nextStep = step + 1;
   let failed = false;
   const fail = () => { if (failed || my !== loadToken) return; failed = true; clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };
@@ -762,7 +763,7 @@ async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (startAt) { const s0 = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s0; } catch (e) {} }, { once: true }); }
   if (autoplay) {
     const p = audio.play(); if (p) p.catch(err => { if (err && err.name === "NotAllowedError") { userPaused = true; syncPlay(); status("Tap play to start"); clearTimeout(stallTimer); } });
-    stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) fail(); }, step === 2 ? 25000 : 15000);
+    stallTimer = setTimeout(() => { if (my === loadToken && audio.readyState < 3 && !userPaused) fail(); }, step === 2 || step === 3 ? 20000 : 15000);
   } else audio.load();
 }
 // v2.2: YouTube video/iframe player hata diya — purane callers bhi sirf audio pe jate hain

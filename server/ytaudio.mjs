@@ -122,7 +122,7 @@ async function extractWith(id, pc) {
   try {
     const args = [
       "-J", "--no-playlist", "--no-warnings", "--no-progress", "--skip-download",
-      "-f", "bestaudio[ext=m4a]/140",
+      "-f", process.env.YT_FORMAT || "bestaudio[ext=m4a]/140/bestaudio[protocol^=http][vcodec=none]",
       "--plugin-dirs", PLUG,
       "--js-runtimes", "node:" + process.execPath,
       "--extractor-args", `youtubepot-bgutilhttp:base_url=http://127.0.0.1:${BG_PORT}`,
