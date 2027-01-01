@@ -696,7 +696,8 @@ function loadCurrent(autoplay, startAt = 0) {
 function playUrl(t, url, my, autoplay, startAt, attempt) {
   clearTimeout(stallTimer);
   audio.onerror = () => { if (my === loadToken) onFail(t, url, my, startAt, autoplay, attempt); };
-  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ(); };
+  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ();
+    const el = audio, t0 = el.currentTime; setTimeout(() => { if (my === loadToken) ytDiagLog({ yt: ytid, step, ev: "playing", src: String(url).slice(0, 40), adv: +(el.currentTime - t0).toFixed(1), vol: el.volume, muted: el.muted, paused: el.paused, eq: !!eqRouted, same: el === audio, rs: el.readyState }); }, 6000); };
   audio.src = url; syncQ(url);
   if (startAt) { const s = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s; } catch (e) {} }, { once: true }); }
   if (autoplay) {
@@ -753,11 +754,16 @@ function skipReport(t, ytid, why) {
     fetch((window.DHUN_API || "") + "/api/skiplog", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => {});
   } catch (e) {}
 }
+// v2.2.4: YouTube playback diag — har step ka haal /api/ytdiag pe (debug ke liye; sirf song id + error codes)
+const ytDiagLog = (o) => { try { const b = Object.assign({ pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web"), v: 105 }, o); fetch((window.DHUN_API || "") + "/api/ytdiag", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), keepalive: true }).catch(() => {}); } catch (e) {} };
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
-  let url = "";
-  if (step <= 1) { try { url = await window.DhunYtNative.resolve(ytid, step === 1); } catch (e) { url = ""; } if (my !== loadToken) return; if (!url) step = 2; }
+  let url = "", nErr = "";
+  if (step <= 1) { try { url = await window.DhunYtNative.resolve(ytid, step === 1); } catch (e) { url = ""; nErr = String((e && (e.message || e.errorMessage)) || e).slice(0, 300); } if (my !== loadToken) return; if (!url) { ytDiagLog({ yt: ytid, step, ev: "native-fail", err: nErr }); step = 2; } }
+  if (/^https?:\/\/dhunyt\.local\//.test(url)) { // phone ka local proxy: Web Audio (EQ/AutoMix) ke through WebView me chup ho jata tha -> seedha plain <audio>
+    try { v25NoEqId = t.id; if (eqRouted) v25Swap(); } catch (e) {}
+  }
   if (step === 3) { await new Promise(r => setTimeout(r, 3000)); if (my !== loadToken) return; } // server 10s me jawab na de to bhi peeche extract chalta rehta hai — ek baar aur (ab cache se turant)
   if (step === 2 || step === 3) url = (window.DHUN_API || "") + "/api/yt/stream?id=" + encodeURIComponent(ytid) + (step === 3 ? "&r=1" : "");
   if (step === 4) { let srcs = []; try { srcs = (await api("/api/sources?v=" + ytid)).sources || []; } catch (e) {} if (my !== loadToken) return; if (srcs.length) url = eqRouted ? (window.DHUN_API || "") + "/api/p?u=" + encodeURIComponent(srcs[0].url) : srcs[0].url; else return playYtAudio(t, ytid, my, startAt, autoplay, 5); }
@@ -769,7 +775,7 @@ async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (step >= 6 || !url) { skipReport(t, ytid, "YouTube + JioSaavn dono se nahi chala"); status("This song can't play right now — skipping"); return setTimeout(() => my === loadToken && next(true), 1500); }
   const nextStep = step + 1;
   let failed = false;
-  const fail = () => { if (failed || my !== loadToken) return; failed = true; clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };
+  const fail = () => { if (failed || my !== loadToken) return; failed = true; try { ytDiagLog({ yt: ytid, step, ev: "fail", src: String(url).slice(0, 40), code: audio.error && audio.error.code, msg: audio.error && String(audio.error.message || "").slice(0, 120), rs: audio.readyState, ns: audio.networkState }); } catch (e) {} clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };
   audio.onerror = fail;
   audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ(); };
   try { if (eqRouted) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin"); } catch (e) {}
@@ -6124,31 +6130,49 @@ window.__dhunKaraoke = { open: () => karaokeToggle(true), close: () => karaokeTo
 // Copy payload ban-te waqt hi appLang me hoti hai (native/web ko ready text jata hai) — bhasha badle to
 // setLang -> window.__dhunNotifLang pending alarms ko unhi IDs par nayi bhasha me dobara schedule karta hai.
 const extras = () => (window.DhunNative && window.DhunNative.extras) || null;
-const NOTIF_COPY = {
+const NOTIF_COPY = { // v2.2.4: Swiggy/Zomato jaisi chatpati copy — rotate hoti hai, roz alag
   hinglish: [
-    a => [`🎧 ${a} ka mood ban raha hai?`, `Aapke pasandida gaane ready hain — ek tap aur dhun shuru!`, "▶️ Suno abhi"],
-    a => [`🔥 Aaj ka mix taiyaar hai!`, `${a} aur aapke favourites — bina soche play dabao, baaki Dhun sambhal lega.`, "▶️ Mix chalao"],
-    a => [`😌 Thoda sukoon chahiye?`, `${a} ke gaane aapka wait kar rahe hain. Chai banao, gaana hum lagate hain ☕`, "▶️ Play karo"],
-    a => [`🎶 Gaana bhool gaye kya?`, `Kal wala mood phir se — ${a} se shuruaat karte hain, aage Dhun khud chalayega.`, "▶️ Wapas suno"],
+    a => [`📞 ${a} ka missed call aaya hai`, `Utha lo, warna ye gaana kisi aur ke kaano me chala jayega 😏`, "🎧 Call utha lo"],
+    a => [`👂 Kaan bhooke hain kya?`, `${a} ka garma-garam mix ready hai. Delivery time 0 min, delivery fee ₹0 🛵`, "▶️ Order karo"],
+    a => [`💔 Dil ka data pack khatam?`, `${a} ke gaanon se recharge karo. Unlimited, bina ads, bina FUP 😌`, "⚡ Recharge karo"],
+    a => [`🌶️ Aaj ka special: ${a} tadka`, `Chef ki recommendation. Thoda bass, upar se extra feel, garnish me goosebumps 🎶`, "🍽️ Taste karo"],
+    a => [`🔌 Mood off hai? Hum on kar dete hain`, `${a} + aapke favourites = instant khushi. Side effect: bina baat gungunana 🎤`, "▶️ Mood on karo"],
+    a => [`📰 Breaking: aapke kaan bore ho rahe hain`, `Sootron ke mutabik ${a} ka sirf ek gaana sab theek kar sakta hai 🤫`, "▶️ Sach me?"],
+    a => [`☕ Chai + ${a} = perfect combo`, `Chai aap banao, playlist hum laga dete hain. Biscuit optional 🍪`, "▶️ Combo lagao"],
+    a => [`🤐 Itni khamoshi achhi nahi`, `${a} pooch rahe hain "bhool gaye kya?" Ek gaana toh banta hai 🥺`, "▶️ Bas ek gaana"],
+    a => [`🥶 Aapka mix thanda ho raha hai`, `${a} ke saath garam karke rakha tha. Jaldi aao, warna hum khud sun lenge 😤`, "🔥 Garam suno"],
+    a => [`🕺 Weekend nahi hai? Toh kya hua`, `${a} ki beat pe thoda sa naach lo. Kisi ko nahi batayenge, promise 🤞`, "▶️ Naacho"],
   ],
   hi: [
-    a => [`🎧 ${a} का मूड बन रहा है?`, `आपके पसंदीदा गाने तैयार हैं — एक टैप और धुन शुरू!`, "▶️ अभी सुनें"],
-    a => [`🔥 आज का मिक्स तैयार है!`, `${a} और आपके पसंदीदा गाने — बिना सोचे प्ले दबाएँ, बाकी धुन संभाल लेगी।`, "▶️ मिक्स चलाएँ"],
-    a => [`😌 थोड़ा सुकून चाहिए?`, `${a} के गाने आपका इंतज़ार कर रहे हैं। चाय बनाइए, गाना हम लगाते हैं ☕`, "▶️ प्ले करें"],
-    a => [`🎶 गाना भूल गए क्या?`, `कल वाला मूड फिर से — ${a} से शुरुआत करते हैं, आगे धुन खुद चलाएगी।`, "▶️ फिर सुनें"],
+    a => [`📞 ${a} की मिस्ड कॉल आई है`, `उठा लो, वरना ये गाना किसी और के कानों में चला जाएगा 😏`, "🎧 कॉल उठाओ"],
+    a => [`👂 कान भूखे हैं क्या?`, `${a} का गरमा-गरम मिक्स तैयार है। डिलीवरी टाइम 0 मिनट, फ़ीस ₹0 🛵`, "▶️ ऑर्डर करो"],
+    a => [`💔 दिल का डेटा पैक ख़त्म?`, `${a} के गानों से रिचार्ज करो। अनलिमिटेड, बिना ऐड 😌`, "⚡ रिचार्ज करो"],
+    a => [`🌶️ आज का स्पेशल: ${a} तड़का`, `शेफ़ की सिफ़ारिश। थोड़ा बेस, ऊपर से एक्स्ट्रा फ़ील 🎶`, "🍽️ चखो"],
+    a => [`🔌 मूड ऑफ़ है? हम ऑन कर देते हैं`, `${a} + आपके पसंदीदा = तुरंत ख़ुशी। साइड इफ़ेक्ट: बिना बात गुनगुनाना 🎤`, "▶️ मूड ऑन"],
+    a => [`📰 ब्रेकिंग: आपके कान बोर हो रहे हैं`, `सूत्रों के मुताबिक़ ${a} का एक गाना सब ठीक कर सकता है 🤫`, "▶️ सच में?"],
+    a => [`☕ चाय + ${a} = परफ़ेक्ट कॉम्बो`, `चाय आप बनाओ, प्लेलिस्ट हम लगा देते हैं। बिस्कुट ऑप्शनल 🍪`, "▶️ कॉम्बो लगाओ"],
+    a => [`🤐 इतनी ख़ामोशी अच्छी नहीं`, `${a} पूछ रहे हैं "भूल गए क्या?" एक गाना तो बनता है 🥺`, "▶️ बस एक गाना"],
+    a => [`🥶 आपका मिक्स ठंडा हो रहा है`, `${a} के साथ गरम करके रखा था। जल्दी आओ 😤`, "🔥 गरम सुनो"],
+    a => [`🕺 वीकेंड नहीं है? तो क्या हुआ`, `${a} की बीट पर थोड़ा नाच लो, किसी को नहीं बताएँगे 🤞`, "▶️ नाचो"],
   ],
   en: [
-    a => [`🎧 In the mood for ${a}?`, `Your favourite songs are ready — one tap and the music begins!`, "▶️ Listen now"],
-    a => [`🔥 Today's mix is ready!`, `${a} and your favourites — just hit play, Dhun will handle the rest.`, "▶️ Play the mix"],
-    a => [`😌 Need a little calm?`, `Songs by ${a} are waiting for you. Make some tea, we'll queue the music ☕`, "▶️ Play"],
-    a => [`🎶 Missing your music?`, `Yesterday's mood, again — starting with ${a}, then Dhun keeps it going.`, "▶️ Listen again"],
+    a => [`📞 Missed call from ${a}`, `Pick up, or this song goes to someone else's ears 😏`, "🎧 Pick up"],
+    a => [`👂 Are your ears hungry?`, `A piping-hot ${a} mix is ready. Delivery in 0 min, delivery fee ₹0 🛵`, "▶️ Order now"],
+    a => [`💔 Heart's data pack over?`, `Recharge with ${a}. Unlimited, no ads, no fair-usage limit 😌`, "⚡ Recharge"],
+    a => [`🌶️ Today's special: ${a} tadka`, `Chef's pick. A little bass, extra feels, garnished with goosebumps 🎶`, "🍽️ Taste it"],
+    a => [`🔌 Mood off? We'll switch it on`, `${a} + your favourites = instant happy. Side effect: random humming 🎤`, "▶️ Mood on"],
+    a => [`📰 Breaking: your ears are bored`, `Sources say one ${a} song can fix everything 🤫`, "▶️ Really?"],
+    a => [`☕ Chai + ${a} = perfect combo`, `You make the chai, we'll queue the playlist. Biscuits optional 🍪`, "▶️ Get the combo"],
+    a => [`🤐 Too quiet in here`, `${a} is asking "forgot me?" One song, at least 🥺`, "▶️ Just one song"],
+    a => [`🥶 Your mix is getting cold`, `We kept it warm with ${a}. Come quick, or we'll listen ourselves 😤`, "🔥 Play it hot"],
+    a => [`🕺 Not the weekend? So what`, `Dance a little to ${a}. We won't tell anyone, promise 🤞`, "▶️ Dance"],
   ],
 };
 const NOTIF_STR = {
   hinglish: {
-    contTitle: t => `▶️ Wahi gaana, wahi mood — “${t}”`, contBody: a => `${a} · Jahan chhoda tha, wahin se shuru karte hain 🎧`, contAction: "▶️ Wapas suno",
-    yourArtist: "Aapke artist", newTitle: a => `⭐ ${a} ka naya gaana!`, newBody: t => `🎵 “${t}” aa gaya hai — sabse pehle aap suno!`,
-    newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nTap karo aur Dhun pe turant suno 🎧`, newAction: "▶️ Suno abhi",
+    contTitle: t => `💔 Adhoora gaana, adhoori kahani: “${t}”`, contBody: a => `${a} wahin ruke hain jahan aapne chhoda tha. Kahani poori karein? 🎧`, contAction: "▶️ Poora suno",
+    yourArtist: "Aapke artist", newTitle: a => `🚨 ${a} ne naya gaana gira diya!`, newBody: t => `“${t}” abhi-abhi aaya hai. Dosto se pehle sunke bhaav khao 😎`,
+    newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nGaram-garam release, abhi serve hua hai. Thanda hone se pehle suno 🔥`, newAction: "🔥 Sabse pehle suno",
     head: "Notifications 🔔", row: "Dhun notifications",
     onSmall: "On: naye gaane + daily mix ki khabar (din me 1-2 hi, raat ko band)", offSmall: "Off: koi notification nahi aayega",
     note: "Follow kiye artist ka naya gaana aate hi khabar milegi. Spam nahi — raat 10 se subah 8 tak chup.",
@@ -6159,8 +6183,8 @@ const NOTIF_STR = {
     chMix: "Daily mix 🎧", chMixDesc: "Roz ka mix aur continue listening ki yaad",
   },
   hi: {
-    contTitle: t => `▶️ वही गाना, वही मूड — “${t}”`, contBody: a => `${a} · जहाँ छोड़ा था, वहीं से शुरू करते हैं 🎧`, contAction: "▶️ फिर सुनें",
-    yourArtist: "आपके कलाकार", newTitle: a => `⭐ ${a} का नया गाना!`, newBody: t => `🎵 “${t}” आ गया है — सबसे पहले आप सुनें!`,
+    contTitle: t => `💔 अधूरा गाना, अधूरी कहानी: “${t}”`, contBody: a => `${a} वहीं रुके हैं जहाँ आपने छोड़ा था। कहानी पूरी करें? 🎧`, contAction: "▶️ फिर सुनें",
+    yourArtist: "आपके कलाकार", newTitle: a => `🚨 ${a} ने नया गाना गिरा दिया!`, newBody: t => `“${t}” अभी-अभी आया है। दोस्तों से पहले सुनो 😎`,
     newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nटैप करें और धुन पर तुरंत सुनें 🎧`, newAction: "▶️ अभी सुनें",
     head: "सूचनाएँ 🔔", row: "धुन सूचनाएँ",
     onSmall: "चालू: नए गाने + रोज़ के मिक्स की ख़बर (दिन में 1–2 ही, रात को बंद)", offSmall: "बंद: कोई सूचना नहीं आएगी",
@@ -6172,8 +6196,8 @@ const NOTIF_STR = {
     chMix: "रोज़ का मिक्स 🎧", chMixDesc: "रोज़ का मिक्स और अधूरा गाना जारी रखने की याद",
   },
   en: {
-    contTitle: t => `▶️ Same song, same mood — “${t}”`, contBody: a => `${a} · Picking up right where you left off 🎧`, contAction: "▶️ Resume",
-    yourArtist: "your artist", newTitle: a => `⭐ New song from ${a}!`, newBody: t => `🎵 “${t}” is out — be the first to hear it!`,
+    contTitle: t => `💔 Unfinished song, unfinished story: “${t}”`, contBody: a => `${a} is waiting right where you left off. Finish the story? 🎧`, contAction: "▶️ Resume",
+    yourArtist: "your artist", newTitle: a => `🚨 ${a} just dropped a new song!`, newBody: t => `“${t}” is fresh out. Hear it before your friends do 😎`,
     newBig: (t, a) => `🎵 “${t}”\n👤 ${a}\n\nTap to listen instantly on Dhun 🎧`, newAction: "▶️ Listen now",
     head: "Notifications 🔔", row: "Dhun notifications",
     onSmall: "On: new songs + daily mix updates (just 1–2 a day, quiet at night)", offSmall: "Off: you won't get any notifications",
@@ -6345,41 +6369,8 @@ function carCommand(c) {
   syncPlay = function () { const r = rawSyncPlayX.apply(this, arguments); setTimeout(carState, 200); if (karaokeOn) karaokeTick(true); return r; };
 }
 window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crashSend };
-// ================= v2.2.3: Home hero (three.js orb) + GSAP ScrollTrigger parallax + micro-interactions =================
-// Speed pehle: three.js/GSAP sirf capable device pe (RAM>=4GB, 4+ cores, data-saver/2G/reduce-motion nahi), first paint
-// ke baad idle me lazy; orb screen se bahar/app background me ho to ruk jata hai, 30fps cap. Baaki devices: halka CSS glow.
-(function () {
-  const fx = { el: null, api: null, loading: false, gsapP: null, px: null };
-  const capable = () => { try { const c = navigator.connection || {}; if (cfg.fx === false || c.saveData || /(^|-)2g/.test(c.effectiveType || "")) return false; if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false; return (navigator.deviceMemory || 4) >= 4 && (navigator.hardwareConcurrency || 4) >= 4; } catch (e) { return false; } };
-  const load = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
-  const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 1200));
-  const energy = () => { try { if (fx.api) fx.api.energy(P.playing() ? 0.75 : 0.2); } catch (e) {} };
-  function parallax() { // GSAP ScrollTrigger: scroll karte hi orb upar khiskta + chhota hota (scrub, sirf transform)
-    if (!window.gsap || !window.ScrollTrigger || !fx.el || fx.px) return;
-    fx.px = gsap.to(fx.el, { yPercent: -28, scale: 0.86, ease: "none", scrollTrigger: { scroller: view, start: 0, end: 320, scrub: 0.4 } });
-  }
-  window.__fxHome = function () {
-    if (curTab !== "home" || subView) return;
-    if (!fx.el) { fx.el = document.createElement("div"); fx.el.className = "homeFx"; fx.el.setAttribute("aria-hidden", "true"); }
-    if (view.firstChild !== fx.el) view.prepend(fx.el);
-    if (!capable()) { fx.el.classList.add("lite", "on"); return; }
-    if (fx.px && fx.px.scrollTrigger) fx.px.scrollTrigger.refresh();
-    if (fx.api || fx.loading) return;
-    fx.loading = true;
-    idle(() => {
-      load("/vendor/dhun-fx.js?v=1").then(() => {
-        fx.api = window.DhunFX && window.DhunFX.mount(fx.el, { lite: true, x: 1.25, y: 0.55, scale: 0.5, z: 4.8 });
-        if (!fx.api) fx.el.classList.add("lite"); fx.el.classList.add("on"); energy();
-      }).catch(() => fx.el.classList.add("lite", "on"));
-      fx.gsapP = load("/vendor/gsap.min.js?v=1").then(() => load("/vendor/ScrollTrigger.min.js?v=1")).then(() => { gsap.registerPlugin(ScrollTrigger); parallax(); }).catch(() => {});
-    });
-  };
-  audio.addEventListener("play", energy); audio.addEventListener("pause", energy);
-  // micro-interactions: like "pop", tab bounce (CSS), press scale (CSS)
-  try { const lk = $("#npLike"); if (lk) lk.addEventListener("click", () => { lk.classList.remove("pop"); void lk.offsetWidth; lk.classList.add("pop"); }); } catch (e) {}
-  { const prevHome = renderHome; renderHome = function () { const r = prevHome.apply(this, arguments); try { window.__fxHome(); } catch (e) {} return r; }; } // sab purane wrappers ke baad
-  try { if (curTab === "home") window.__fxHome(); } catch (e) {}
-})();
+// v2.2.3 micro-interactions: like "pop" (tab bounce + press scale CSS me). v2.2.4: music orb hata diya (Ravi).
+try { const lk = $("#npLike"); if (lk) lk.addEventListener("click", () => { lk.classList.remove("pop"); void lk.offsetWidth; lk.classList.add("pop"); }); } catch (e) {}
 })();
 
 // ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====

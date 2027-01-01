@@ -1098,6 +1098,12 @@ async function csSvCheck(env) {
 }
 // ---------- v2.2.2: skip report — jo gaana app me chal hi na paaye (skip ho), admin ko YouTube link ke saath ----------
 const skipSeen = new Map(), skipIp = new Map(); let skipGlobal = { at: 0, n: 0 };
+const ytDiag = [];
+async function ytDiagRoute(req) {
+  if (req.method !== "POST") return J({ items: ytDiag.slice(-40) });
+  try { const t = await req.text(); if (t.length > 4000) return J({ ok: true }); const b = JSON.parse(t || "{}"); b.at = new Date().toISOString(); ytDiag.push(b); if (ytDiag.length > 200) ytDiag.splice(0, ytDiag.length - 200); } catch (e) {}
+  return J({ ok: true });
+}
 async function skipRoute(req, env) {
   if (req.method !== "POST") return J({ ok: true });
   let b = {}; try { const t = await req.text(); if (t.length > 3000) return J({ ok: true }); b = JSON.parse(t || "{}"); } catch (e) { return J({ ok: true }); }
@@ -2451,6 +2457,7 @@ export default {
       if (p === "/api/deals") { let o; try { o = await getDeals(env, ctx); } catch (e) { o = { channel: dealsChannel(env), join: "https://t.me/" + dealsChannel(env), items: [] }; } return J(o, 200, 300); }
       if (p === "/get" || p === "/get/") { const ua = req.headers.get("user-agent") || ""; const dest = u.searchParams.get("web") !== "1" && /android/i.test(ua) ? "/dhun.apk" : "/"; return new Response(null, { status: 302, headers: { location: (() => { const t = new URL(dest, u); if (t.hostname !== "localhost") t.protocol = "https:"; return t.toString(); })(), "cache-control": "no-store", vary: "user-agent" } }); } // ek QR dono ke liye: Android -> app, iPhone/baaki -> website (?web=1 = website force)
       if (p === "/dhun.apk") { const r0 = await env.ASSETS.fetch(new Request(new URL("/files/dhun-app.apk", u))); const body = r0.ok ? await r0.arrayBuffer() : null; const r = { status: r0.status, headers: r0.headers, body: req.method === "HEAD" ? null : body }; const h = new Headers(r0.headers); h.delete("content-encoding"); h.delete("transfer-encoding"); if (body) h.set("content-length", String(body.byteLength)); /* v79: Content-Length zaroori — warna app ka updater 0% pe atka dikhta hai */ h.set("content-type", "application/vnd.android.package-archive"); h.set("content-disposition", 'attachment; filename="Dhun.apk"'); h.set("cache-control", "no-cache, no-transform"); h.set("content-encoding", "identity"); /* proxy (Traefik/Caddy) gzip na kare — warna Content-Length hat jata hai aur updater 0% pe */ h.set("access-control-allow-origin", "*"); return new Response(r.body, { status: r.status, headers: h }); }
+      if (p === "/api/ytdiag") return await ytDiagRoute(req); // v2.2.4: YouTube playback debug (memory ring, koi personal data nahi)
       if (p === "/api/skiplog") return await skipRoute(req, env); // v2.2.2: skip hua gaana -> admin (YouTube link)
       if (p === "/api/crash") return await crashRoute(req); // v2.0.0: crash report -> bot admin
       if (p === "/api/playlists") { if (!q) return J({ items: [] }); try { return J({ items: await svPlaylistsSearch(q) }, 200, 1800); } catch (e) { return J({ items: [] }); } }

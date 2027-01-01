@@ -1509,12 +1509,7 @@ body.karaokeOn #mini,body.karaokeOn #tabs{display:none}
 #np .npBottom>button svg{flex:none}
 @media (max-width:340px){#np .npBottom>button svg{width:20px;height:20px}}
 
-/* v2.2.3: home hero + micro-interactions (GPU-only transforms, reduce-motion respected) */
-#view{position:relative;isolation:isolate}
-.homeFx{position:absolute;left:0;right:0;top:0;height:300px;pointer-events:none;z-index:-1;overflow:hidden;opacity:0;transition:opacity .9s ease;-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
-.homeFx.on{opacity:.8}
-.homeFx.lite{background:radial-gradient(38% 48% at 80% 34%,rgba(124,77,255,.32),transparent 70%),radial-gradient(30% 40% at 64% 20%,rgba(255,128,171,.2),transparent 70%);animation:fxDrift 16s ease-in-out infinite alternate;will-change:transform}
-@keyframes fxDrift{to{transform:translate3d(-16px,12px,0) scale(1.07)}}
+/* v2.2.3: micro-interactions (GPU-only transforms, reduce-motion respected) */
 .tile,.row,.btnRow button,.setRow,#tabs button,.icon,.back{transition:transform .16s cubic-bezier(.2,.8,.2,1)}
 .tile:active,.btnRow button:active,.setRow:active,.icon:active,.back:active{transform:scale(.95)}
 .row:active{transform:scale(.985)}
@@ -1524,4 +1519,4 @@ body.karaokeOn #mini,body.karaokeOn #tabs{display:none}
 #npLike.pop svg{animation:likePop .45s cubic-bezier(.2,1.7,.4,1)}
 @keyframes likePop{0%{transform:scale(.55)}55%{transform:scale(1.3)}100%{transform:scale(1)}}
 @media (hover:hover){.tile:hover{transform:translateY(-3px)}}
-@media (prefers-reduced-motion:reduce){.homeFx.lite{animation:none}.tile,.row,#tabs button,.icon{transition:none}#tabs button.on svg,#npLike.pop svg{animation:none}}
+@media (prefers-reduced-motion:reduce){
