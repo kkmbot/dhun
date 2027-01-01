@@ -696,8 +696,7 @@ function loadCurrent(autoplay, startAt = 0) {
 function playUrl(t, url, my, autoplay, startAt, attempt) {
   clearTimeout(stallTimer);
   audio.onerror = () => { if (my === loadToken) onFail(t, url, my, startAt, autoplay, attempt); };
-  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ();
-    const el = audio, t0 = el.currentTime; setTimeout(() => { if (my === loadToken) ytDiagLog({ yt: ytid, step, ev: "playing", src: String(url).slice(0, 40), adv: +(el.currentTime - t0).toFixed(1), vol: el.volume, muted: el.muted, paused: el.paused, eq: !!eqRouted, same: el === audio, rs: el.readyState }); }, 6000); };
+  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ(); };
   audio.src = url; syncQ(url);
   if (startAt) { const s = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s; } catch (e) {} }, { once: true }); }
   if (autoplay) {
@@ -755,7 +754,7 @@ function skipReport(t, ytid, why) {
   } catch (e) {}
 }
 // v2.2.4: YouTube playback diag — har step ka haal /api/ytdiag pe (debug ke liye; sirf song id + error codes)
-const ytDiagLog = (o) => { try { const b = Object.assign({ pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web"), v: 105 }, o); fetch((window.DHUN_API || "") + "/api/ytdiag", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), keepalive: true }).catch(() => {}); } catch (e) {} };
+const ytDiagLog = (o) => { try { const b = Object.assign({ pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web"), v: 106 }, o); fetch((window.DHUN_API || "") + "/api/ytdiag", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), keepalive: true }).catch(() => {}); } catch (e) {} };
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
@@ -777,7 +776,8 @@ async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   let failed = false;
   const fail = () => { if (failed || my !== loadToken) return; failed = true; try { ytDiagLog({ yt: ytid, step, ev: "fail", src: String(url).slice(0, 40), code: audio.error && audio.error.code, msg: audio.error && String(audio.error.message || "").slice(0, 120), rs: audio.readyState, ns: audio.networkState }); } catch (e) {} clearTimeout(stallTimer); const at = audio.currentTime > 1 ? audio.currentTime : startAt; playYtAudio(t, ytid, my, at, autoplay || !audio.paused, nextStep); };
   audio.onerror = fail;
-  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ(); };
+  audio.onplaying = () => { if (my !== loadToken) return; clearTimeout(stallTimer); status(""); prepNext(); syncQ();
+    const el = audio, t0 = el.currentTime; setTimeout(() => { if (my === loadToken) ytDiagLog({ yt: ytid, step, ev: "playing", src: String(url).slice(0, 40), adv: +(el.currentTime - t0).toFixed(1), vol: el.volume, muted: el.muted, paused: el.paused, eq: !!eqRouted, same: el === audio, rs: el.readyState }); }, 6000); };
   try { if (eqRouted) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin"); } catch (e) {}
   audio.src = url; syncQ();
   if (startAt) { const s0 = startAt; audio.addEventListener("loadedmetadata", () => { try { audio.currentTime = s0; } catch (e) {} }, { once: true }); }

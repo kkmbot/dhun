@@ -2,7 +2,7 @@
   "versionCode": 96,
   "versionName": "2.2.4",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
-  "notes": "🔊 App me YouTube wale gaanon ki awaaz wapas. 🔔 Notifications ab aur mazedaar (Swiggy-Zomato style). Music orb hata diya, app aur halka ⚡",
+  "notes": "🛠️ Chhota sa fix: ek error theek kiya jo gaana chalne ke kuch second baad aata tha. 🔊 YouTube gaane aur 🔔 chatpate notifications pehle jaise ⚡",
   "force": false,
   "bytes": 8925166
 }
