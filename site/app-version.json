@@ -1,8 +1,8 @@
 {
-  "versionCode": 97,
-  "versionName": "2.2.6",
+  "versionCode": 98,
+  "versionName": "2.2.7",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
   "notes": "🎚️ Equalizer aur AutoMix ab by default Off (chaho to Settings se on karo). Account card ke icons ek size ke. 🛠️ Chhota error fix ⚡",
   "force": false,
-  "bytes": 8925146
+  "bytes": 8925238
 }
