@@ -168,6 +168,7 @@ export async function ytSetup(dataDir) {
     if (process.env.YT_COOKIES_B64 && !process.env.YT_COOKIES_FILE) { // DeployHub env: base64 cookies.txt (throwaway Google account) — datacenter IP ka bot-check
       try { const f = path.join(TOOLS, "cookies.txt"); fs.writeFileSync(f, Buffer.from(process.env.YT_COOKIES_B64, "base64")); fs.chmodSync(f, 0o600); process.env.YT_COOKIES_FILE = f; st.cookies = true; } catch (e) { log("cookies:", e.message); }
     }
+    if (!process.env.YT_COOKIES_FILE) { const f = path.join(TOOLS, "cookies.txt"); if (fs.existsSync(f) && fs.statSync(f).size > 100) { process.env.YT_COOKIES_FILE = f; st.cookies = true; } } // v2.2.5: bot se bheji (admin /ytcookies) cookies restart ke baad bhi
     await ensureYtdlp(); await ensurePlugin();
     try { await ensureWarp(); setTimeout(async () => { await checkWarp(); if (st.warp === "on" && !(await warpProbe())) rotateWarp("startup probe"); else if (st.warp === "on") st.warpOkAt = Date.now(); }, 6000); } catch (e) { st.warp = "failed"; st.warpErr = String(e.stderr || e.message || e).slice(-200); log("warp:", st.warpErr); }
     try { await ensureBgServer(); startBg(); } catch (e) { st.lastErr = "bgutil setup: " + (e.stderr || e.message || e).toString().slice(-300); log(st.lastErr); }
@@ -325,3 +326,16 @@ export async function ytHandle(req, res) {
   } catch (e) { if (!closed) jsonErr(res, e.code === 504 ? 504 : 502, "yt: " + String(e.message || e).slice(0, 200)); }
   return true;
 }
+
+// v2.2.5: admin Telegram bot pe cookies.txt bheje (caption /ytcookies) -> yahan save, yt-dlp turant use kare. Env (YT_COOKIES_B64) ki zaroorat nahi.
+globalThis.__ytSetCookies = function (text) {
+  const t = String(text || "");
+  if (!/youtube\.com/.test(t) || !/\t(TRUE|FALSE)\t/.test(t)) return { ok: false, error: "ye Netscape cookies.txt nahi lagta (youtube.com ki lines chahiye)" };
+  if (!/\b(SAPISID|__Secure-3PSID|LOGIN_INFO)\b/.test(t)) return { ok: false, error: "isme login wali cookies nahi hain — pehle youtube.com pe sign in karke export karo" };
+  if (!TOOLS) return { ok: false, error: "server abhi setup ho raha hai, 1 min baad bhejo" };
+  const f = path.join(TOOLS, "cookies.txt");
+  fs.writeFileSync(f, t); fs.chmodSync(f, 0o600);
+  process.env.YT_COOKIES_FILE = f; st.cookies = true; cache.clear(); neg.clear();
+  return { ok: true, lines: t.split("\n").filter(l => /youtube\.com/.test(l)).length };
+};
+globalThis.__ytStatus = () => ({ cookies: !!st.cookies, resolves: st.resolves, fails: st.fails, lastOk: st.lastOk, lastErr: String(st.lastErr || "").slice(0, 200) });
