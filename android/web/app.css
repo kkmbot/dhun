@@ -243,7 +243,7 @@ h1.hrow{display:flex;align-items:center;justify-content:space-between}
 .brandBar{display:flex;align-items:center;padding:0 16px 2px}
 .brandBar img{height:34px;width:auto;display:block}
 .tgPair{display:flex;align-items:center;gap:6px;flex:none}
-.tgPair .dm{width:34px;height:auto}
+.tgPair .dm{width:48px;height:48px;border-radius:50%;object-fit:contain;padding:7px;box-sizing:border-box;background:#1c1830;flex:none}
 .tgPair .x{color:var(--sub);font-size:13px}
 
 /* footer (Library bottom + Settings) */

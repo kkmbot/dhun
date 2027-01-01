@@ -377,7 +377,8 @@ let loadToken = 0, stallTimer = null, userPaused = false;
 let resolved = store.get("resolved", {}); // oldId -> { url, sid } | { none: ts }
 
 // ---------- settings: quality ----------
-const cfg = Object.assign({ qWifi: "320", qCell: "96", qDl: "320", saver: false, automix: true }, store.get("cfg", {}));
+const cfg = Object.assign({ qWifi: "320", qCell: "96", qDl: "320", saver: false, automix: false }, store.get("cfg", {}));
+if (!store.get("mixRst226", false)) { cfg.automix = false; store.set("cfg", cfg); store.set("mixRst226", true); } // v2.2.6: AutoMix by default Off (sabke liye ek baar); user khud on kar sakta hai
 const saveCfg = () => store.set("cfg", cfg);
 const QNAME = { "320": "High", "160": "Normal", "96": "Data saver", "48": "Lowest" };
 const conn = () => navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
@@ -754,7 +755,7 @@ function skipReport(t, ytid, why) {
   } catch (e) {}
 }
 // v2.2.4: YouTube playback diag — har step ka haal /api/ytdiag pe (debug ke liye; sirf song id + error codes)
-const ytDiagLog = (o) => { try { const b = Object.assign({ pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web"), v: 106 }, o); fetch((window.DHUN_API || "") + "/api/ytdiag", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), keepalive: true }).catch(() => {}); } catch (e) {} };
+const ytDiagLog = (o) => { try { const b = Object.assign({ pf: window.DHUN_NATIVE ? "android-app" : (/iPhone|iPad/.test(navigator.userAgent) ? "iphone-web" : "web"), v: 107 }, o); fetch((window.DHUN_API || "") + "/api/ytdiag", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b), keepalive: true }).catch(() => {}); } catch (e) {} };
 async function playYtAudio(t, ytid, my, startAt, autoplay, step) {
   if (my !== loadToken) return;
   clearTimeout(stallTimer); mode = "audio";
