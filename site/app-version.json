@@ -1,8 +1,8 @@
 {
-  "versionCode": 94,
-  "versionName": "2.2.2",
+  "versionCode": 95,
+  "versionName": "2.2.3",
   "apkUrl": "https://dhun-13e3b1.92.4.67.188.sslip.io/dhun.apk",
   "notes": "✨ Naya look: Home pe chalta-phirta music orb, smooth scroll animation aur har tap pe halka sa bounce. Purane/halke phones pe app waise hi fast chalega ⚡",
   "force": false,
-  "bytes": 8922890
+  "bytes": 9110132
 }
