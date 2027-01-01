@@ -45,8 +45,9 @@ android {
     buildTypes {
         release {
             signingConfig haveKs ? signingConfigs.dhun : signingConfigs.debug
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true   // v2.2.8: R8 — APK chhota (bekaar code hatao); YouTube/Capacitor classes proguard-rules.pro me keep
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
