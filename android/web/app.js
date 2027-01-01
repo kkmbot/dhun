@@ -6345,6 +6345,41 @@ function carCommand(c) {
   syncPlay = function () { const r = rawSyncPlayX.apply(this, arguments); setTimeout(carState, 200); if (karaokeOn) karaokeTick(true); return r; };
 }
 window.__dhunX = { karaokeToggle, pinToggle, notifPlan, carSync, deepOpen, crashSend };
+// ================= v2.2.3: Home hero (three.js orb) + GSAP ScrollTrigger parallax + micro-interactions =================
+// Speed pehle: three.js/GSAP sirf capable device pe (RAM>=4GB, 4+ cores, data-saver/2G/reduce-motion nahi), first paint
+// ke baad idle me lazy; orb screen se bahar/app background me ho to ruk jata hai, 30fps cap. Baaki devices: halka CSS glow.
+(function () {
+  const fx = { el: null, api: null, loading: false, gsapP: null, px: null };
+  const capable = () => { try { const c = navigator.connection || {}; if (cfg.fx === false || c.saveData || /(^|-)2g/.test(c.effectiveType || "")) return false; if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false; return (navigator.deviceMemory || 4) >= 4 && (navigator.hardwareConcurrency || 4) >= 4; } catch (e) { return false; } };
+  const load = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  const idle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 1200));
+  const energy = () => { try { if (fx.api) fx.api.energy(P.playing() ? 0.75 : 0.2); } catch (e) {} };
+  function parallax() { // GSAP ScrollTrigger: scroll karte hi orb upar khiskta + chhota hota (scrub, sirf transform)
+    if (!window.gsap || !window.ScrollTrigger || !fx.el || fx.px) return;
+    fx.px = gsap.to(fx.el, { yPercent: -28, scale: 0.86, ease: "none", scrollTrigger: { scroller: view, start: 0, end: 320, scrub: 0.4 } });
+  }
+  window.__fxHome = function () {
+    if (curTab !== "home" || subView) return;
+    if (!fx.el) { fx.el = document.createElement("div"); fx.el.className = "homeFx"; fx.el.setAttribute("aria-hidden", "true"); }
+    if (view.firstChild !== fx.el) view.prepend(fx.el);
+    if (!capable()) { fx.el.classList.add("lite", "on"); return; }
+    if (fx.px && fx.px.scrollTrigger) fx.px.scrollTrigger.refresh();
+    if (fx.api || fx.loading) return;
+    fx.loading = true;
+    idle(() => {
+      load("/vendor/dhun-fx.js?v=1").then(() => {
+        fx.api = window.DhunFX && window.DhunFX.mount(fx.el, { lite: true, x: 1.25, y: 0.55, scale: 0.5, z: 4.8 });
+        if (!fx.api) fx.el.classList.add("lite"); fx.el.classList.add("on"); energy();
+      }).catch(() => fx.el.classList.add("lite", "on"));
+      fx.gsapP = load("/vendor/gsap.min.js?v=1").then(() => load("/vendor/ScrollTrigger.min.js?v=1")).then(() => { gsap.registerPlugin(ScrollTrigger); parallax(); }).catch(() => {});
+    });
+  };
+  audio.addEventListener("play", energy); audio.addEventListener("pause", energy);
+  // micro-interactions: like "pop", tab bounce (CSS), press scale (CSS)
+  try { const lk = $("#npLike"); if (lk) lk.addEventListener("click", () => { lk.classList.remove("pop"); void lk.offsetWidth; lk.classList.add("pop"); }); } catch (e) {}
+  { const prevHome = renderHome; renderHome = function () { const r = prevHome.apply(this, arguments); try { window.__fxHome(); } catch (e) {} return r; }; } // sab purane wrappers ke baad
+  try { if (curTab === "home") window.__fxHome(); } catch (e) {}
+})();
 })();
 
 // ===== v51b: festival auto-theme — accent + existing greet-card wish + garland + snowfall (server /api/theme chalata hai) =====

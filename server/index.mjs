@@ -41,12 +41,13 @@ function serveAssets(reqOrUrl) {
     if (file !== SITE_DIR && !file.startsWith(SITE_DIR + path.sep)) return new Response("not found", { status: 404 });
     const buf = fs.readFileSync(file);
     const ext = path.extname(file).toLowerCase();
+    const pinned = ext !== ".html" && ext !== ".json" && ext !== ".apk" && /[?&]v=/.test(u.search); // ?v=NN wale assets kabhi nahi badalte -> 1 saal cache (repeat visit fast)
     return new Response(buf, {
       status: 200,
       headers: {
         "content-type": MIME[ext] || "application/octet-stream",
         "content-length": String(buf.length),
-        "cache-control": ext === ".html" ? "no-cache" : "public, max-age=3600",
+        "cache-control": ext === ".html" ? "no-cache" : pinned ? "public, max-age=31536000, immutable" : "public, max-age=3600",
         "access-control-allow-origin": "*",
         ...(ext === ".apk" ? { "content-encoding": "identity", "cache-control": "no-cache, no-transform" } : {}),
       },
