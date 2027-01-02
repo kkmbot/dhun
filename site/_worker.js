@@ -885,7 +885,7 @@ async function tgStream(env, req, code, id) {
 const IST = 5.5 * 3600e3;
 const dayStart = () => Math.floor((Date.now() + IST) / 86400e3) * 86400e3 - IST;
 const istDate = ms => new Date(ms + IST).toISOString().slice(0, 10).split("-").reverse().join("-");
-const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk|backup|restore|ytcookies)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
+const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk|backup|restore|dhunkichiji)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
 async function adminStats(d, env) {
   const t0 = dayStart(), w0 = Date.now() - 7 * 86400e3;
   const one = async (q, ...b) => ((await d.prepare(q).bind(...b).first()) || {}).n || 0;
@@ -974,7 +974,7 @@ async function adminUsers(d, page = 1, kind = "tg") { // v2.0: Telegram users au
   return { text, page, pages, kind };
 }
 const usersKb = (page, pages, kind = "tg") => kb([...(pages > 1 ? [[...(page > 1 ? [["« Prev", (kind === "g" ? "a:usersg:" : "a:users:") + (page - 1)]] : []), ...(page < pages ? [["Next »", (kind === "g" ? "a:usersg:" : "a:users:") + (page + 1)]] : [])]] : []), [[kind === "g" ? "🔗 Telegram users dekho" : "👤 Guests dekho", kind === "g" ? "a:users:1" : "a:usersg:1"]], [["🔄 Refresh", (kind === "g" ? "a:usersg:" : "a:users:") + page]], [["« Back", "a:panel"]]]);
-const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/admin → ➕ Add song – audio file bhejo, gaana app ki search me sabko milega (ya seedha audio bhejo → ➕ Dhun me add karo)\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/ytcookies – Dhun ki file bhejo (caption me) · bina file = status\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore; purane tab.bot server ka dhun-users-data-*.json bhi isi tarah merge hota hai)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
+const ADMIN_HELP = `🛠 Admin commands (sirf aapke liye)\n\n/admin – buttons wala admin panel\n/app – latest Dhun app ka APK isi chat me bhejo\n/admin → ➕ Add song – audio file bhejo, gaana app ki search me sabko milega (ya seedha audio bhejo → ➕ Dhun me add karo)\n/backup – connected users ka data abhi storage group me backup (auto har 6 ghante)\n/dhunkichiji – Dhun ki file bhejo (caption me) · bina file = status\n/restore – latest backup se missing data wapas (ya storage group se backup file forward karke caption/reply me /restore; purane tab.bot server ka dhun-users-data-*.json bhi isi tarah merge hota hai)\n/stats – users (Telegram + Guest), active, platform, sunne ka time, downloads, top songs\n/users – sab users (Telegram + Guest): kab se, last active, kitna time · /users 2 = next page\n/broadcast <text> – sab users ko message\n   ya kisi photo/audio/video/text message ko reply karke /broadcast likho – wo message sabko copy hoga\n/confirm – pending broadcast bhejo\n/dryrun – check karo kitno ko jayega (kuch nahi bhejta)\n/cancel – pending broadcast cancel\n/testlog – logs channel me test message\n/help – ye list\n\n📝 Logs channel me sirf naye users ka log jata hai.`;
 const recipientsSQL = "SELECT chat_id FROM people WHERE blocked = 0 AND chat_id > 0";
 
 // ---------- /admin button panel (inline keyboard + callback_query) ----------
@@ -1219,10 +1219,10 @@ async function adminCmd(env, ctx, d, m, text, say) {
   if (cmd === "/testlog") { const r = await testLog(env, m.from); return say(r.message_id ? `✅ Test log bheja logs channel me (msg #${r.message_id})` : `❌ Log nahi gaya: ${r.error || "?"}`); }
   if (cmd === "/stats") return say(await adminStats(d, env));
   if (cmd === "/backup") { await say("🗄️ Backup ban raha hai…"); const r = await tgBackup(env, "manual"); return say(r.ok ? `✅ Backup storage group me save ho gaya\n${Object.entries(r.counts || {}).map(([k, v]) => k + ": " + v).join(" · ")}` : "❌ Backup fail: " + r.error); }
-  if (cmd === "/ytcookies") { // v2.2.5: cookies.txt (extra Google account, youtube.com) -> server ka yt-dlp bot-check ke bina chale (website/iPhone pe YouTube-only gaane)
+  if (cmd === "/dhunkichiji") { // v2.2.5: cookies.txt (extra Google account, youtube.com) -> server ka yt-dlp bot-check ke bina chale (website/iPhone pe YouTube-only gaane)
     const rd = m.document || (m.reply_to_message && m.reply_to_message.document);
     if (!globalThis.__ytSetCookies) return say("❌ Ye server YouTube audio nahi chala raha.");
-    if (!rd) { const s0 = globalThis.__ytStatus ? globalThis.__ytStatus() : {}; return say(`🎵 Dhun ki chijein: ${s0.cookies ? "✅ lagi hain" : "❌ nahi hain"}\nChale: ${s0.resolves || 0} · Fail: ${s0.fails || 0}${s0.lastErr ? "\nLast error: " + scrub(s0.lastErr) : ""}\n\nNayi lagane ke liye file bhejo, caption me /ytcookies likho.`); }
+    if (!rd) { const s0 = globalThis.__ytStatus ? globalThis.__ytStatus() : {}; return say(`🎵 Dhun ki chijein: ${s0.cookies ? "✅ lagi hain" : "❌ nahi hain"}\nChale: ${s0.resolves || 0} · Fail: ${s0.fails || 0}${s0.lastErr ? "\nLast error: " + scrub(s0.lastErr) : ""}\n\nNayi lagane ke liye file bhejo, caption me /dhunkichiji likho.`); }
     if (rd.file_size > 512 * 1024) return say("❌ File bahut badi hai (512 KB tak).");
     try {
       const f = await tg("getFile", { file_id: rd.file_id }); if (!f.file_path) return say("❌ File path nahi mila");
