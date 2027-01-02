@@ -347,8 +347,8 @@ function cookiesJsonToNetscape(raw) { // v2.2.9: JSON export (Cookie-Editor / "p
 globalThis.__ytSetCookies = function (text) {
   let t = String(text || "");
   if (/^\s*[\[{]/.test(t.replace(/^\uFEFF/, ""))) t = cookiesJsonToNetscape(t) || t;
-  if (!/youtube\.com/.test(t) || !/\t(TRUE|FALSE)\t/.test(t)) return { ok: false, error: "ye Netscape cookies.txt nahi lagta (youtube.com ki lines chahiye)" };
-  if (!/\b(SAPISID|__Secure-3PSID|LOGIN_INFO)\b/.test(t)) return { ok: false, error: "isme login wali cookies nahi hain — pehle youtube.com pe sign in karke export karo" };
+  if (!/youtube\.com/.test(t) || !/\t(TRUE|FALSE)\t/.test(t)) return { ok: false, error: "ye sahi file nahi lagti" };
+  if (!/\b(SAPISID|__Secure-3PSID|LOGIN_INFO)\b/.test(t)) return { ok: false, error: "is file me zaroori cheezein nahi hain — sign in karke dobara export karo" };
   if (!TOOLS) return { ok: false, error: "server abhi setup ho raha hai, 1 min baad bhejo" };
   const f = path.join(TOOLS, "cookies.txt");
   fs.writeFileSync(f, t); fs.chmodSync(f, 0o600);
