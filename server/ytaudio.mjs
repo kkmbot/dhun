@@ -267,6 +267,16 @@ function jsonErr(res, code, msg) { if (res.headersSent) { try { res.destroy(); }
 // returns true when it handled the request
 export async function ytHandle(req, res) {
   const u = new URL(req.url || "/", "http://x");
+  if (u.pathname === "/api/yt/fmt" && validId(u.searchParams.get("id")) && st.ready) { // debug: kaunse formats milte hain (client ke hisaab se), sirf format list
+    const id = u.searchParams.get("id"), pc = (u.searchParams.get("pc") || "").replace(/[^a-z_,]/g, "");
+    const args = ["-F", "--no-playlist", "--no-warnings", "--plugin-dirs", PLUG, "--js-runtimes", "node:" + process.execPath, "--remote-components", "ejs:github",
+      "--extractor-args", `youtubepot-bgutilhttp:base_url=http://127.0.0.1:${BG_PORT}`, "--socket-timeout", "15"];
+    if (pc) args.push("--extractor-args", "youtube:player_client=" + pc);
+    if (process.env.YT_COOKIES_FILE && fs.existsSync(process.env.YT_COOKIES_FILE)) args.push("--cookies", process.env.YT_COOKIES_FILE);
+    args.push("https://www.youtube.com/watch?v=" + id);
+    let out = ""; try { out = await run(YTDLP, args, { timeout: 90000 }); } catch (e) { out = "ERR " + String(e.stderr || e.message || e).slice(-1500); }
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...CORS }); res.end(String(out).slice(-6000)); return true;
+  }
   if (u.pathname === "/api/yt/status") {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...CORS });
     res.end(JSON.stringify({ ...st, bgutil: BG_VER, cached: cache.size, proxy: !!PROXY, via: proxyUrl() ? (PROXY ? "proxy" : "warp") : "direct", deadlineMs: DEADLINE, lastOk: st.lastOk ? new Date(st.lastOk).toISOString() : "" }));
