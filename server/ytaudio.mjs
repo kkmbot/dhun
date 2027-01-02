@@ -328,8 +328,23 @@ export async function ytHandle(req, res) {
 }
 
 // v2.2.5: admin Telegram bot pe cookies.txt bheje (caption /ytcookies) -> yahan save, yt-dlp turant use kare. Env (YT_COOKIES_B64) ki zaroorat nahi.
+function cookiesJsonToNetscape(raw) { // v2.2.9: JSON export (Cookie-Editor / "pageUrl,cookies[]" / array) -> Netscape cookies.txt
+  let d; try { d = JSON.parse(String(raw).replace(/^\uFEFF/, "")); } catch (e) { return ""; }
+  const arr = Array.isArray(d) ? d : (d && Array.isArray(d.cookies) ? d.cookies : []);
+  const lines = ["# Netscape HTTP Cookie File"];
+  for (const c of arr) {
+    if (!c || !c.name) continue;
+    let dom = String(c.domain || ".youtube.com"); const sub = dom.startsWith(".") ? "TRUE" : "FALSE";
+    let exp = c.expirationDate || c.expiresDate || c.expires || c.expiresAt || 0;
+    if (typeof exp === "string") exp = Date.parse(exp) / 1000 || 0; else if (exp > 1e11) exp = exp / 1000;
+    if (!exp) exp = Math.floor(Date.now() / 1000) + 180 * 86400;
+    lines.push([(c.httpOnly ? "#HttpOnly_" : "") + dom, sub, c.path || "/", c.secure ? "TRUE" : "FALSE", Math.floor(exp), c.name, c.value == null ? "" : c.value].join("\t"));
+  }
+  return lines.length > 1 ? lines.join("\n") + "\n" : "";
+}
 globalThis.__ytSetCookies = function (text) {
-  const t = String(text || "");
+  let t = String(text || "");
+  if (/^\s*[\[{]/.test(t.replace(/^\uFEFF/, ""))) t = cookiesJsonToNetscape(t) || t;
   if (!/youtube\.com/.test(t) || !/\t(TRUE|FALSE)\t/.test(t)) return { ok: false, error: "ye Netscape cookies.txt nahi lagta (youtube.com ki lines chahiye)" };
   if (!/\b(SAPISID|__Secure-3PSID|LOGIN_INFO)\b/.test(t)) return { ok: false, error: "isme login wali cookies nahi hain — pehle youtube.com pe sign in karke export karo" };
   if (!TOOLS) return { ok: false, error: "server abhi setup ho raha hai, 1 min baad bhejo" };
