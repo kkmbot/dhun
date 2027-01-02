@@ -186,11 +186,12 @@ let goodClient = null; // jo client abhi chal raha hai, agli baar pehle wahi
 async function extract(id) {
   if (!st.ready) throw new Error("yt tools not ready (" + st.step + ")");
   // tv_simply + PO token: WARP/datacenter pe bhi bytes 206 dete hain; default (TVHTML5 bina pot) ke URL pe googlevideo 403 (2027-01-01)
-  const order = [goodClient, process.env.YT_PLAYER_CLIENTS, "tv_simply", "", ...ALT_CLIENTS].filter(c => c !== undefined && c !== null).filter((c, i, l) => l.indexOf(c) === i);
+  const ck = !!(process.env.YT_COOKIES_FILE && fs.existsSync(process.env.YT_COOKIES_FILE)); // v2.2.10: cookies ke saath tv_simply/android chalte nahi -> tv, web_safari, mweb pehle
+  const order = [goodClient, process.env.YT_PLAYER_CLIENTS, ...(ck ? ["tv", "web_safari", "mweb", "web"] : []), "tv_simply", "", ...ALT_CLIENTS].filter(c => c !== undefined && c !== null).filter((c, i, l) => l.indexOf(c) === i);
   let last;
   for (const pc of order) {
     try { const v = await extractWith(id, pc); goodClient = pc; st.client = pc || "default"; return v; }
-    catch (e) { last = e; if (!/not a bot|sign in|LOGIN_REQUIRED|Failed to extract any player|403|unavailable/i.test(String(e.message))) break; }
+    catch (e) { last = e; if (!/not a bot|sign in|LOGIN_REQUIRED|Failed to extract any player|403|unavailable|format is not available|no audio-only/i.test(String(e.message))) break; }
   }
   if (/not a bot|sign in|LOGIN_REQUIRED/i.test(String(last && last.message)) && st.warp === "on" && !PROXY && ++botStreak >= 2 && Date.now() - warpLastRotate > 120e3) { botStreak = 0; rotateWarp("bot-check streak"); }
   throw last;
@@ -203,6 +204,7 @@ async function extractWith(id, pc) {
       "-f", process.env.YT_FORMAT || "bestaudio[ext=m4a]/140/bestaudio[protocol^=http][vcodec=none]",
       "--plugin-dirs", PLUG,
       "--js-runtimes", "node:" + process.execPath,
+      "--remote-components", "ejs:github", // YouTube n/sig challenge solver (web clients ke formats iske bina gayab)
       "--extractor-args", `youtubepot-bgutilhttp:base_url=http://127.0.0.1:${BG_PORT}`,
       "--socket-timeout", "15",
     ];
