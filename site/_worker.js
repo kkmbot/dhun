@@ -885,7 +885,7 @@ async function tgStream(env, req, code, id) {
 const IST = 5.5 * 3600e3;
 const dayStart = () => Math.floor((Date.now() + IST) / 86400e3) * 86400e3 - IST;
 const istDate = ms => new Date(ms + IST).toISOString().slice(0, 10).split("-").reverse().join("-");
-const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk|backup|restore)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
+const ADMIN_CMDS = /^\/(admin|panel|stats|users|top|broadcast|confirm|cancel|dryrun|testlog|help|app|apk|backup|restore|ytcookies)(?:@\w+)?(?:\s|$)/i; // v2.0.0: /app /apk regex me nahi the -> admin ko APK nahi jaati thi
 async function adminStats(d, env) {
   const t0 = dayStart(), w0 = Date.now() - 7 * 86400e3;
   const one = async (q, ...b) => ((await d.prepare(q).bind(...b).first()) || {}).n || 0;
